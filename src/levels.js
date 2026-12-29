@@ -188,58 +188,92 @@ const SAW_SKINS = [
   // style = extra 3D parts bolted on (ears, fins, horns, crown...) so skins differ in SHAPE, not just color
   // src: 'shop' (buy with logs, may need a goal) | 'crate' (gacha only) | 'streak' (7-day login reward)
   { id: 'classic', name: 'Buddy', style: 'none', rarity: 'common', src: 'shop', body: [0.10, 0.86, 0.98], trim: [0.05, 0.11, 0.30], handle: [1.0, 0.20, 0.55], grip: [0.80, 0.82, 0.86],
-    blade: [0.22, 0.92, 1.0], accent: [1.0, 0.86, 0.2], eye: [0.15, 0.70, 0.95], glow: [0.30, 0.90, 1.0], neon: 0.10, cost: 0 },
+    blade: [0.22, 0.92, 1.0], accent: [1.0, 0.86, 0.2], eye: [0.15, 0.70, 0.95], glow: [0.30, 0.90, 1.0], neon: 0.15, cost: 0 },
   { id: 'kitty', name: 'Kitty', style: 'cat', rarity: 'common', src: 'shop', body: [1.0, 0.62, 0.80], trim: [0.36, 0.10, 0.28], handle: [1.0, 0.95, 0.60], grip: [1.0, 0.90, 0.95],
-    blade: [1.0, 0.78, 0.90], accent: [0.55, 0.90, 1.0], eye: [0.30, 0.80, 0.40], glow: [1.0, 0.6, 0.85], neon: 0.2, cost: 300 },
+    blade: [1.0, 0.78, 0.90], accent: [0.55, 0.90, 1.0], eye: [0.30, 0.80, 0.40], glow: [1.0, 0.6, 0.85], neon: 0.22, cost: 160 },
   { id: 'volt', name: 'Rocket', style: 'rocket', rarity: 'common', src: 'shop', body: [1.0, 0.82, 0.12], trim: [0.16, 0.17, 0.26], handle: [0.20, 0.85, 1.0], grip: [0.86, 0.86, 0.90],
-    blade: [1.0, 0.88, 0.32], accent: [0.20, 0.85, 1.0], eye: [0.95, 0.55, 0.10], glow: [0.40, 0.92, 1.0], neon: 0.28, cost: 500 },
+    blade: [1.0, 0.88, 0.32], accent: [0.20, 0.85, 1.0], eye: [0.95, 0.55, 0.10], glow: [0.40, 0.92, 1.0], neon: 0.28, cost: 280 },
   { id: 'chomp', name: 'Chomp', style: 'shark', rarity: 'rare', src: 'shop', body: [0.38, 0.55, 0.78], trim: [0.12, 0.18, 0.34], handle: [1.0, 0.45, 0.40], grip: [0.9, 0.93, 1.0],
-    blade: [0.85, 0.95, 1.0], accent: [1.0, 0.35, 0.35], eye: [0.1, 0.1, 0.2], glow: [0.5, 0.8, 1.0], neon: 0.12, cost: 900,
-    req: { stat: 'cleared', n: 12, text: '12 levels cleared' } },
-  { id: 'emerald', name: 'Viper', style: 'dragon', rarity: 'rare', src: 'shop', body: [0.16, 0.80, 0.42], trim: [0.04, 0.22, 0.16], handle: [1.0, 0.90, 0.20], grip: [0.82, 0.92, 0.86],
-    blade: [0.45, 0.96, 0.62], accent: [1.0, 0.42, 0.30], eye: [0.95, 0.85, 0.20], glow: [0.40, 1.0, 0.56], neon: 0.22, cost: 1350,
-    req: { stat: 'maxChain', n: 14, text: 'Chain 14' } },
-  { id: 'timber', name: 'Timber Bear', style: 'bear', rarity: 'rare', src: 'shop', body: [0.90, 0.54, 0.24], trim: [0.26, 0.15, 0.10], handle: [0.36, 0.78, 0.36], grip: [0.80, 0.74, 0.66],
-    blade: [0.82, 0.66, 0.44], accent: [1.0, 0.80, 0.30], eye: [0.30, 0.18, 0.08], glow: [1.0, 0.62, 0.20], neon: 0.0, cost: 1650,
-    req: { stat: 'cleared', n: 30, text: '30 levels cleared' } },
-  { id: 'bot', name: 'Mecha', style: 'robot', rarity: 'epic', src: 'shop', body: [0.72, 0.76, 0.84], trim: [0.15, 0.17, 0.24], handle: [1.0, 0.55, 0.12], grip: [0.3, 0.32, 0.4],
-    blade: [0.9, 0.95, 1.0], accent: [1.0, 0.2, 0.2], eye: [1.0, 0.3, 0.1], glow: [1.0, 0.5, 0.2], neon: 0.3, cost: 2400,
-    req: { stat: 'perfects', n: 5, text: '5 perfect clears' } },
-  { id: 'royal', name: 'Royal', style: 'crown', rarity: 'epic', src: 'shop', body: [0.62, 0.32, 0.95], trim: [0.14, 0.08, 0.34], handle: [1.0, 0.78, 0.20], grip: [0.92, 0.88, 0.98],
-    blade: [0.80, 0.64, 1.0], accent: [1.0, 0.40, 0.70], eye: [0.90, 0.30, 0.90], glow: [0.84, 0.48, 1.0], neon: 0.20, cost: 3300,
-    req: { stat: 'topTier', n: 10, text: '10 top-bonus clears' } },
+    blade: [0.85, 0.95, 1.0], accent: [1.0, 0.35, 0.35], eye: [0.1, 0.1, 0.2], glow: [0.5, 0.8, 1.0], neon: 0.16, cost: 480,
+    req: { stat: 'cleared', n: 3, text: '3 levels cleared' } },
+  { id: 'emerald', name: 'Viper', style: 'viper', rarity: 'rare', src: 'shop', body: [0.07, 0.13, 0.10], trim: [0.04, 0.24, 0.10], handle: [0.30, 1.0, 0.22], grip: [0.16, 0.28, 0.18],
+    blade: [0.22, 1.0, 0.34], accent: [0.76, 1.0, 0.08], eye: [1.0, 0.92, 0.08], glow: [0.22, 1.0, 0.34], neon: 0.72, cost: 650,
+    req: { stat: 'maxChain', n: 8, text: 'Chain 8' } },
+  { id: 'timber', name: 'Timber Bear', style: 'bear', rarity: 'rare', src: 'shop', body: [0.86, 0.48, 0.20], trim: [0.26, 0.14, 0.08], handle: [0.92, 0.20, 0.18], grip: [0.32, 0.22, 0.14],
+    blade: [0.90, 0.74, 0.48], accent: [1.0, 0.80, 0.24], eye: [1.0, 0.78, 0.20], glow: [1.0, 0.62, 0.18], neon: 0.20, cost: 800,
+    req: { stat: 'cleared', n: 8, text: '8 levels cleared' } },
+  { id: 'bot', name: 'Mecha', style: 'robot', rarity: 'epic', src: 'shop', body: [0.68, 0.74, 0.84], trim: [0.14, 0.18, 0.26], handle: [1.0, 0.48, 0.10], grip: [0.22, 0.26, 0.34],
+    blade: [0.24, 0.92, 1.0], accent: [1.0, 0.28, 0.12], eye: [1.0, 0.32, 0.10], glow: [1.0, 0.50, 0.16], neon: 0.48, cost: 1100,
+    req: { stat: 'perfects', n: 2, text: '2 perfect clears' } },
+  { id: 'royal', name: 'Royal', style: 'crown', rarity: 'epic', src: 'shop', body: [0.46, 0.16, 0.84], trim: [0.14, 0.06, 0.30], handle: [1.0, 0.80, 0.16], grip: [0.34, 0.12, 0.54],
+    blade: [1.0, 0.84, 0.28], accent: [1.0, 0.26, 0.64], eye: [1.0, 0.90, 0.35], glow: [0.90, 0.46, 1.0], neon: 0.45, cost: 1400,
+    req: { stat: 'topTier', n: 4, text: '4 top-bonus clears' } },
   { id: 'punk', name: 'Mohawk', style: 'punk', rarity: 'epic', src: 'crate', body: [0.12, 0.12, 0.18], trim: [0.02, 0.02, 0.06], handle: [1.0, 0.1, 0.6], grip: [0.5, 0.5, 0.6],
     blade: [1.0, 0.2, 0.7], accent: [0.2, 1.0, 0.5], eye: [1.0, 0.2, 0.7], glow: [1.0, 0.2, 0.7], neon: 0.6, cost: 0 },
-  { id: 'plasma', name: 'Saturn', style: 'ufo', rarity: 'epic', src: 'shop', body: [0.09, 0.11, 0.22], trim: [0.02, 0.03, 0.08], handle: [1.0, 0.25, 0.75], grip: [0.30, 0.90, 1.0],
-    blade: [0.30, 1.0, 1.0], accent: [0.30, 1.0, 1.0], eye: [0.20, 1.0, 1.0], glow: [0.30, 0.95, 1.0], neon: 0.75, cost: 4800,
-    req: { stat: 'stars', n: 60, text: '60 stars earned' } },
-  { id: 'inferno', name: 'Gold Shark', style: 'shark', rarity: 'legendary', src: 'crate', body: [1.0, 0.76, 0.16], trim: [0.36, 0.08, 0.06], handle: [1.0, 0.97, 0.90], grip: [1.0, 0.86, 0.42],
-    blade: [1.0, 0.92, 0.56], accent: [1.0, 0.30, 0.15], eye: [0.95, 0.45, 0.10], glow: [1.0, 0.88, 0.28], neon: 0.35, cost: 0 },
+  { id: 'plasma', name: 'Saturn', style: 'ufo', rarity: 'epic', src: 'shop', body: [0.09, 0.11, 0.24], trim: [0.03, 0.04, 0.12], handle: [1.0, 0.24, 0.78], grip: [0.22, 0.86, 1.0],
+    blade: [0.24, 1.0, 1.0], accent: [0.30, 1.0, 1.0], eye: [0.20, 1.0, 1.0], glow: [0.30, 0.95, 1.0], neon: 0.78, cost: 1900,
+    req: { stat: 'stars', n: 20, text: '20 stars earned' } },
+  { id: 'inferno', name: 'Gold Shark', style: 'goldshark', rarity: 'legendary', src: 'crate', body: [1.0, 0.78, 0.16], trim: [0.34, 0.08, 0.06], handle: [1.0, 0.96, 0.82], grip: [1.0, 0.82, 0.32],
+    blade: [1.0, 0.92, 0.42], accent: [1.0, 0.22, 0.14], eye: [1.0, 0.20, 0.12], glow: [1.0, 0.88, 0.26], neon: 0.55, cost: 0 },
   { id: 'lava', name: 'Magma', style: 'demon', rarity: 'legendary', src: 'streak', body: [0.16, 0.06, 0.06], trim: [0.05, 0.02, 0.02], handle: [1.0, 0.4, 0.05], grip: [0.3, 0.1, 0.08],
     blade: [1.0, 0.45, 0.05], accent: [1.0, 0.85, 0.2], eye: [1.0, 0.9, 0.2], glow: [1.0, 0.45, 0.05], neon: 1.0, cost: 0 },
   { id: 'halo', name: 'Archangel', style: 'halo', rarity: 'legendary', src: 'crate', body: [1.0, 0.98, 0.94], trim: [0.85, 0.75, 0.45], handle: [1.0, 0.85, 0.3], grip: [1.0, 1.0, 1.0],
-    blade: [1.0, 0.95, 0.7], accent: [0.6, 0.9, 1.0], eye: [0.5, 0.8, 1.0], glow: [1.0, 0.95, 0.7], neon: 0.5, cost: 0 },
+    blade: [1.0, 0.95, 0.7], accent: [0.4, 0.88, 1.0], eye: [0.35, 0.85, 1.0], glow: [1.0, 0.95, 0.7], neon: 0.60, cost: 0 },
 ];
 
-// Blade trails (cosmetic): equipped from the shop, found in crates
+// Blade trails (cosmetic): equipped from the shop or Customize Garage, buyable with logs or found in crates
 const TRAILS = [
-  { id: 'none',    name: 'None',     icon: '·',  color: null, rarity: 'common' },
-  { id: 'fire',    name: 'Blaze',    icon: '🔥', color: [1.0, 0.5, 0.1], rarity: 'rare' },
-  { id: 'ice',     name: 'Frost',    icon: '❄️', color: [0.5, 0.9, 1.0], rarity: 'rare' },
-  { id: 'toxic',   name: 'Toxic',    icon: '☣️', color: [0.5, 1.0, 0.2], rarity: 'rare' },
-  { id: 'hearts',  name: 'Candy',    icon: '💖', color: [1.0, 0.45, 0.7], rarity: 'epic' },
-  { id: 'rainbow', name: 'Rainbow',  icon: '🌈', color: 'rainbow', rarity: 'epic' },
-  { id: 'gold',    name: 'Gold Dust',icon: '✨', color: [1.0, 0.85, 0.2], rarity: 'legendary' },
+  { id: 'none',    name: 'None',     icon: '·',  color: null, rarity: 'common', cost: 0 },
+  { id: 'fire',    name: 'Blaze',    icon: '🔥', color: [1.0, 0.5, 0.1], rarity: 'rare', cost: 180 },
+  { id: 'ice',     name: 'Frost',    icon: '❄️', color: [0.5, 0.9, 1.0], rarity: 'rare', cost: 180 },
+  { id: 'toxic',   name: 'Toxic',    icon: '☣️', color: [0.5, 1.0, 0.2], rarity: 'rare', cost: 240 },
+  { id: 'hearts',  name: 'Candy',    icon: '💖', color: [1.0, 0.45, 0.7], rarity: 'epic', cost: 420 },
+  { id: 'rainbow', name: 'Rainbow',  icon: '🌈', color: 'rainbow', rarity: 'epic', cost: 550 },
+  { id: 'gold',    name: 'Gold Dust',icon: '✨', color: [1.0, 0.85, 0.2], rarity: 'legendary', cost: 850 },
 ];
 
-// Permanent upgrades bought with banked logs (4 levels each)
+// Live 3D Customize Garage palettes
+const CUSTOM_PAINTS = [
+  { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#94a3b8,#334155)', rgb: null, cost: 0 },
+  { id: 'cyan',    name: 'Turbo',   hex: '#00e5ff', rgb: [0.06, 0.88, 1.0],  cost: 0 },
+  { id: 'orange',  name: 'Blaze',   hex: '#ff6a1a', rgb: [1.0, 0.42, 0.10],  cost: 120 },
+  { id: 'magenta', name: 'Hyper',   hex: '#ff2e88', rgb: [1.0, 0.18, 0.53],  cost: 120 },
+  { id: 'lime',    name: 'Nitro',   hex: '#39ff14', rgb: [0.22, 1.0, 0.14],  cost: 160 },
+  { id: 'gold',    name: 'Midas',   hex: '#ffd23f', rgb: [1.0, 0.82, 0.18],  cost: 280 },
+  { id: 'violet',  name: 'Plasma',  hex: '#9b5cff', rgb: [0.60, 0.34, 1.0],  cost: 220 },
+  { id: 'crimson', name: 'Fury',    hex: '#ff1f3d', rgb: [0.96, 0.12, 0.22], cost: 180 },
+  { id: 'carbon',  name: 'Stealth', hex: '#1e293b', rgb: [0.11, 0.14, 0.20], cost: 240 },
+  { id: 'arctic',  name: 'Arctic',  hex: '#f1f5f9', rgb: [0.94, 0.96, 0.99], cost: 200 },
+];
+
+const CUSTOM_BLADES = [
+  { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#e2e8f0,#64748b)', blade: null, glow: null, cost: 0 },
+  { id: 'cyan',    name: 'Cyan',    hex: '#00e5ff', blade: [0.20, 0.95, 1.0],  glow: [0.25, 0.92, 1.0],  cost: 0 },
+  { id: 'solar',   name: 'Solar',   hex: '#ffd23f', blade: [1.0, 0.85, 0.24],  glow: [1.0, 0.82, 0.18],  cost: 140 },
+  { id: 'magma',   name: 'Molten',  hex: '#ff521b', blade: [1.0, 0.36, 0.12],  glow: [1.0, 0.44, 0.12],  cost: 180 },
+  { id: 'pink',    name: 'Laser',   hex: '#ff2e88', blade: [1.0, 0.24, 0.62],  glow: [1.0, 0.28, 0.68],  cost: 200 },
+  { id: 'acid',    name: 'Acid',    hex: '#5dff2b', blade: [0.36, 1.0, 0.22],  glow: [0.42, 1.0, 0.24],  cost: 160 },
+  { id: 'chrome',  name: 'Chrome',  hex: '#e2e8f0', blade: [0.94, 0.97, 1.0],  glow: [0.75, 0.92, 1.0],  cost: 260 },
+];
+
+const CUSTOM_GRIPS = [
+  { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#475569,#1e293b)', handle: null, grip: null, cost: 0 },
+  { id: 'pink',    name: 'Neon',    hex: '#ff2e7e', handle: [1.0, 0.18, 0.50], grip: [0.16, 0.18, 0.24], cost: 0 },
+  { id: 'gold',    name: 'Gold',    hex: '#ffb800', handle: [1.0, 0.72, 0.08], grip: [0.16, 0.14, 0.12], cost: 100 },
+  { id: 'cyan',    name: 'Ice',     hex: '#00e5ff', handle: [0.06, 0.88, 1.0], grip: [0.90, 0.96, 1.0],  cost: 100 },
+  { id: 'white',   name: 'Pro',     hex: '#f8fafc', handle: [0.96, 0.98, 1.0], grip: [0.22, 0.26, 0.34], cost: 120 },
+  { id: 'dark',    name: 'Ops',     hex: '#334155', handle: [0.20, 0.24, 0.32], grip: [0.08, 0.10, 0.14], cost: 120 },
+];
+
+// Permanent upgrades bought with banked logs (balanced progression, 4 levels each!)
 const UPGRADES = [
-  { id: 'tank',   icon: '⛽', name: 'Fuel Tank',     desc: '+15 max fuel per level',         costs: [320, 770, 1860, 4460] },
-  { id: 'leap',   icon: '🚀', name: 'Leap Reach',    desc: '+1.2 max leap distance',         costs: [360, 860, 2070, 4950] },
-  { id: 'blade',  icon: '⚡', name: 'Blade Width',   desc: 'Wider cutting blade',            costs: [360, 860, 2070, 4950] },
-  { id: 'magnet', icon: '🎯', name: 'Pickup Radius', desc: 'Bigger mid-air cut window',      costs: [310, 730, 1760, 4210] },
-  { id: 'value',  icon: '💰', name: 'Log Value',     desc: '+15% payout per level',          costs: [430, 1030, 2480, 5940] },
-  { id: 'chain',  icon: '🔥', name: 'Combo Start',   desc: 'Start chain +2, slower decay',   costs: [400, 950, 2280, 5440] },
+  { id: 'power',  icon: '🪓', name: 'Blade Power',   desc: '+1 chop damage vs tough logs',   costs: [110, 260, 560, 1100] },
+  { id: 'tank',   icon: '⛽', name: 'Fuel Tank',     desc: '+20 max fuel per level',         costs: [85, 200, 440, 880] },
+  { id: 'leap',   icon: '🚀', name: 'Leap Reach',    desc: '+1.4 max leap distance',         costs: [95, 230, 490, 960] },
+  { id: 'blade',  icon: '⚡', name: 'Blade Width',   desc: 'Wider cutting blade',            costs: [95, 230, 490, 960] },
+  { id: 'magnet', icon: '🎯', name: 'Pickup Radius', desc: 'Bigger mid-air cut window',      costs: [80, 190, 420, 840] },
+  { id: 'value',  icon: '💰', name: 'Log Value',     desc: '+20% payout per level',          costs: [120, 280, 600, 1200] },
+  { id: 'chain',  icon: '🔥', name: 'Combo Start',   desc: 'Start chain +2, slower decay',   costs: [110, 250, 540, 1060] },
 ];
 
 function mulberry32(seed) {
@@ -288,6 +322,12 @@ function generateLevel(levelNum) {
     clanged: false,
     highlight: 0,
     warn: 0,
+    hp: 1,
+    maxHp: 1,
+    tier: golden ? 'gold' : 'pine',
+    dmgFlash: 0,
+    shakeT: 0,
+    lastHitAt: -10,
   }, extra || {});
 
   const makeIron = (x, z, y = 1.9, len = 1.6) => makeLog(x, z, y, len, 0.34, false, 0, 0, 0, { iron: true });
@@ -669,6 +709,68 @@ function generateLevel(levelNum) {
     });
   }
 
+  // Floating collectible crystal gems along juicy elevated arcs (award bonus logs, XP & spin progress!)
+  const gems = [];
+  const goldenLogs = logs.filter((l) => l.golden && !l.iron && !l.barrel);
+  const gemCount = Math.min(3, Math.max(2, goldenLogs.length));
+  for (let i = 0; i < gemCount; i++) {
+    const gl = goldenLogs[Math.floor((i + 0.5) * goldenLogs.length / gemCount)] || null;
+    if (gl) {
+      gems.push({
+        x: gl.baseX,
+        y: gl.baseY + 1.25,
+        z: gl.baseZ,
+        ph: rng() * Math.PI * 2,
+        collected: false,
+      });
+    } else {
+      gems.push({
+        x: (i % 2 === 0 ? -1.4 : 1.4),
+        y: 2.8,
+        z: -18 - i * 18,
+        ph: rng() * Math.PI * 2,
+        collected: false,
+      });
+    }
+  }
+
+  // Fast, explosive timber pacing: Pine (1 HP instant slice), Oak (2 HP crunchy armor),
+  // Ironwood (3 HP juicy miniboss), Gold (1–2 HP) — Power Slash / Dive Slam / Fever shred right through!
+  const cuttable = logs.filter((l) => !l.iron && !l.barrel);
+  cuttable.forEach((l, idx) => {
+    if (l.golden) {
+      l.tier = 'gold';
+      l.hp = l.maxHp = levelNum >= 8 ? 2 : 1;
+      l.radius = Math.min(0.46, l.radius * 1.08);
+      return;
+    }
+    const r = rng();
+    const oakChance = levelNum >= 2 ? Math.min(0.32, 0.14 + levelNum * 0.015) : 0;
+    const ironwoodChance = levelNum >= 4 ? Math.min(0.14, 0.04 + levelNum * 0.01) : 0;
+    if (r < ironwoodChance && idx > 2) {
+      l.tier = 'ironwood';
+      l.hp = l.maxHp = 3;
+      l.radius = Math.min(0.50, l.radius * 1.18);
+    } else if (r < ironwoodChance + oakChance && idx > 1) {
+      l.tier = 'oak';
+      l.hp = l.maxHp = 2;
+      l.radius = Math.min(0.47, l.radius * 1.10);
+    } else {
+      l.tier = 'pine';
+      l.hp = l.maxHp = 1;
+    }
+  });
+  // Sprinkle a couple juicy Oak logs from stage 3+ without bogging down flow
+  if (levelNum >= 3) {
+    let oakCount = cuttable.filter((l) => l.maxHp >= 2 && !l.golden).length;
+    for (let i = 2; i < cuttable.length && oakCount < 2; i += 3) {
+      const l = cuttable[i];
+      if (!l.golden && l.maxHp < 2) {
+        l.tier = 'oak'; l.hp = l.maxHp = 2; l.radius = Math.min(0.47, l.radius * 1.10); oakCount++;
+      }
+    }
+  }
+
   return {
     levelNum,
     biomeKey,
@@ -679,6 +781,7 @@ function generateLevel(levelNum) {
     clouds,
     bridges,
     pads,
+    gems,
     finishZ,
     bonusLogs,
   };
@@ -689,6 +792,9 @@ window.GameData = {
   BIOME_ORDER, WORLD_SIZE, WORLD_INFO, biomeKeyForLevel,
   SAW_SKINS,
   TRAILS,
+  CUSTOM_PAINTS,
+  CUSTOM_BLADES,
+  CUSTOM_GRIPS,
   UPGRADES,
   generateLevel,
 };

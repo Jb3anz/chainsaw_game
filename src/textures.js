@@ -392,6 +392,150 @@ function createBoostPadTexture() {
   return canvas;
 }
 
+// Painted stylized hillside terrain texture with organic sunlit patches, grass strokes & wildflowers
+function createTerrainTexture(theme = 'sunset') {
+  const { canvas, ctx } = makeCanvas(512, 512);
+  const cfg = {
+    sunset: { base: '#9e8c3e', patchA: '#b49e46', patchB: '#7a6f30', blade: 'rgba(255,232,140,0.22)', flower: ['#ffd26a', '#ff9b54', '#fff0b8'] },
+    meadow: { base: '#78b03c', patchA: '#92cc4a', patchB: '#568d2c', blade: 'rgba(220,255,155,0.24)', flower: ['#ff9ecb', '#fff5a0', '#ffffff'] },
+    summer: { base: '#84be32', patchA: '#a2d640', patchB: '#5c9422', blade: 'rgba(255,250,150,0.26)', flower: ['#ffe03b', '#ff8c42', '#fff8d4'] },
+    autumn: { base: '#b67d34', patchA: '#d09440', patchB: '#8e5722', blade: 'rgba(255,212,120,0.22)', flower: ['#e85828', '#ffba3b', '#b8321c'] },
+    snow:   { base: '#dcebf5', patchA: '#f2f9ff', patchB: '#b9cfe2', blade: 'rgba(255,255,255,0.45)', flower: ['#cfe6f8', '#eaf5ff'] },
+    night:  { base: '#8ba1c9', patchA: '#a8bce0', patchB: '#667ca6', blade: 'rgba(220,235,255,0.32)', flower: ['#9cd6ff', '#d6f0ff'] },
+  }[theme] || { base: '#78b03c', patchA: '#92cc4a', patchB: '#568d2c', blade: 'rgba(220,255,155,0.24)', flower: ['#fff5a0'] };
+
+  ctx.fillStyle = cfg.base;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft painterly organic terrain mottling
+  for (let i = 0; i < 120; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 18 + Math.random() * 44;
+    ctx.fillStyle = i % 2 === 0 ? cfg.patchA : cfg.patchB;
+    ctx.globalAlpha = 0.24 + Math.random() * 0.2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (0.8 + Math.random() * 0.6), r * 0.7, Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Stylized grass / snow drift strokes (wrap-safe-looking scatter)
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    ctx.strokeStyle = i % 3 === 0 ? cfg.patchB : cfg.blade;
+    ctx.globalAlpha = i % 3 === 0 ? 0.22 : 0.3;
+    ctx.lineWidth = 2 + Math.random() * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (Math.random() - 0.5) * 10, y - 8 - Math.random() * 14);
+    ctx.stroke();
+  }
+
+  // Tiny scattered wildflowers / autumn leaves / frost sparkles
+  for (let i = 0; i < 75; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    ctx.fillStyle = cfg.flower[i % cfg.flower.length];
+    ctx.globalAlpha = theme === 'snow' || theme === 'night' ? 0.6 : 0.75;
+    ctx.beginPath();
+    ctx.arc(x, y, 2 + Math.random() * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  return canvas;
+}
+
+// Shimmering animated water caustic texture for bridge crossings
+function createWaterTexture() {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const g = ctx.createLinearGradient(0, 0, 256, 256);
+  g.addColorStop(0, '#0f4c81');
+  g.addColorStop(0.5, '#1976b5');
+  g.addColorStop(1, '#125a94');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(180, 240, 255, 0.35)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 36; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const w = 18 + Math.random() * 34;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + w * 0.5, y - 6 + Math.random() * 12, x + w, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  for (let i = 0; i < 24; i++) {
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 8, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return canvas;
+}
+
+// Tactile planked timber bridge deck texture
+function createBridgePlankTexture() {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = '#5c361a';
+  ctx.fillRect(0, 0, 256, 256);
+  const planks = 8;
+  const ph = 256 / planks;
+  for (let i = 0; i < planks; i++) {
+    const y = i * ph;
+    const shade = (i % 2 === 0 ? '#a96c38' : '#965d2f');
+    const pg = ctx.createLinearGradient(0, y, 0, y + ph);
+    pg.addColorStop(0, '#c2834c');
+    pg.addColorStop(0.2, shade);
+    pg.addColorStop(0.88, shade);
+    pg.addColorStop(1, '#583116');
+    ctx.fillStyle = pg;
+    ctx.fillRect(4, y + 2, 248, ph - 4);
+
+    // Subtle grain & nails
+    ctx.fillStyle = 'rgba(60, 28, 10, 0.16)';
+    ctx.fillRect(10, y + 9, 236, 2);
+    ctx.fillRect(10, y + ph - 11, 236, 2);
+    ctx.fillStyle = '#3b2416';
+    for (const nx of [20, 236]) {
+      ctx.beginPath(); ctx.arc(nx, y + ph * 0.5, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  return canvas;
+}
+
+// Glowing golden geometric podium ring for the hero chainsaw title showcase
+function createPodiumRingTexture() {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const cx = 128, cy = 128;
+  const glow = ctx.createRadialGradient(cx, cy, 24, cx, cy, 120);
+  glow.addColorStop(0, 'rgba(255, 240, 160, 0.25)');
+  glow.addColorStop(0.68, 'rgba(255, 200, 60, 0.42)');
+  glow.addColorStop(0.82, 'rgba(255, 230, 110, 0.85)');
+  glow.addColorStop(0.92, 'rgba(255, 190, 40, 0.3)');
+  glow.addColorStop(1, 'rgba(255, 160, 20, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(255, 248, 200, 0.9)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(255, 224, 110, 0.75)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+  ctx.stroke();
+  return canvas;
+}
+
 window.GameTextures = {
   createBoostPadTexture,
   createBarkTexture,
@@ -404,4 +548,8 @@ window.GameTextures = {
   createShadowTexture,
   createGlowTexture,
   createRingTexture,
+  createTerrainTexture,
+  createWaterTexture,
+  createBridgePlankTexture,
+  createPodiumRingTexture,
 };

@@ -215,26 +215,94 @@
     uniform vec2 uSunPos;
     uniform float uAspect;
     uniform float uTime;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 3; i++) {
+        v += a * vnoise(p);
+        p = p * 2.04 + vec2(17.1, 31.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
     void main() {
       float h = clamp(vUv.y, 0.0, 1.0);
-      vec3 col = mix(uSkyHorizon, uSkyMid, smoothstep(0.30, 0.64, h));
-      col = mix(col, uSkyTop, smoothstep(0.54, 1.0, h));
+      float skyLum = dot(uSkyTop, vec3(0.299, 0.587, 0.114));
+      float nightF = smoothstep(0.28, 0.08, skyLum);
 
-      // Warm golden atmospheric glow hugging the horizon
-      float band = exp(-pow((h - 0.42) * 4.2, 2.0));
-      col = mix(col, uSunColor * 0.92 + uSkyHorizon * 0.18, band * 0.36);
+      vec3 col = mix(uSkyHorizon, uSkyMid, smoothstep(0.26, 0.62, h));
+      col = mix(col, uSkyTop, smoothstep(0.50, 1.0, h));
 
-      // Crisp circular sun disc + creamy golden bloom + soft sunbeams
+      // Rich warm atmospheric scattering band hugging the horizon
+      float band = exp(-pow((h - 0.44) * 3.1, 2.0));
+      col = mix(col, uSunColor * 0.98 + uSkyHorizon * 0.20, band * (0.56 - nightF * 0.30));
+
+      // Twinkling stars + soft teal/violet aurora ribbon on night levels
+      if (nightF > 0.01 && h > 0.36) {
+        vec2 suv = vec2(vUv.x * uAspect * 58.0, vUv.y * 58.0);
+        vec2 gid = floor(suv);
+        vec2 gf = fract(suv) - 0.5;
+        float rnd = hash21(gid);
+        if (rnd > 0.925) {
+          float tw = 0.45 + 0.55 * sin(uTime * (2.5 + rnd * 4.0) + rnd * 40.0);
+          float star = smoothstep(0.18, 0.03, length(gf)) * tw * smoothstep(0.36, 0.66, h);
+          col += vec3(0.86, 0.93, 1.0) * star * nightF * 0.95;
+        }
+        float wave = sin(vUv.x * 5.2 + uTime * 0.18) * 0.045 + sin(vUv.x * 11.4 - uTime * 0.11) * 0.022;
+        float aurBand = exp(-pow((h - (0.72 + wave)) * 10.5, 2.0));
+        float aurCurtain = 0.5 + 0.5 * fbm(vec2(vUv.x * 6.0 + uTime * 0.05, h * 3.0));
+        vec3 aurCol = mix(vec3(0.18, 0.95, 0.72), vec3(0.55, 0.42, 1.0), smoothstep(0.3, 0.85, vUv.x));
+        col += aurCol * aurBand * aurCurtain * nightF * 0.42;
+      }
+
+      // Soft painted high-altitude drifting clouds
+      if (h > 0.40) {
+        vec2 cuv = vec2((vUv.x - 0.5) * uAspect * 2.6 + uTime * 0.012, (h - 0.42) * 5.2);
+        float cl = fbm(cuv * vec2(1.1, 1.7));
+        float mask = smoothstep(0.54, 0.78, cl) * smoothstep(0.40, 0.56, h) * smoothstep(1.0, 0.76, h);
+        vec3 clCol = mix(uSkyHorizon * 1.05, uSunColor * 1.06 + vec3(0.14), 0.50);
+        col = mix(col, clCol, mask * (0.34 - nightF * 0.16));
+      }
+
+      // Blazing sun/moon disc + creamy multi-layer golden bloom + sweeping volumetric god rays!
       vec2 d = vUv - uSunPos;
       d.x *= uAspect;
       float dist = length(d);
       float ang = atan(d.y, d.x);
-      float rays = 0.5 + 0.5 * sin(ang * 10.0 + uTime * 0.12);
-      float rayMask = exp(-dist * 2.5) * smoothstep(0.04, 0.16, dist) * 0.16;
-      float halo = exp(-dist * 4.4) * 0.50;
-      float disc = smoothstep(0.078, 0.046, dist);
-      col += uSunColor * (halo + disc * 0.68 + rays * rayMask);
+      float rayA = pow(0.5 + 0.5 * sin(ang * 12.0 + uTime * 0.12), 2.0);
+      float rayB = pow(0.5 + 0.5 * cos(ang * 7.0 - uTime * 0.08 + 1.1), 3.0);
+      float rays = rayA * 0.65 + rayB * 0.55;
+      float rayFade = exp(-dist * 1.25) * smoothstep(0.02, 0.11, dist);
+      float rayPower = mix(0.62, 0.22, nightF);
+      // Soft diagonal crepuscular shafts fanning downward across the upper sky
+      float diag = vUv.x - uSunPos.x + (vUv.y - uSunPos.y) * 0.42;
+      float shafts = pow(0.5 + 0.5 * sin(diag * 19.0 + uTime * 0.18), 4.0) * smoothstep(0.28, 0.85, vUv.y) * exp(-abs(diag) * 2.1);
+      float haloWide = exp(-dist * 2.4) * mix(0.56, 0.30, nightF);
+      float haloCore = exp(-dist * 6.8) * mix(0.60, 0.42, nightF);
+      float disc = smoothstep(0.085, 0.048, dist);
+      col += uSunColor * (haloWide + haloCore + disc * 0.92 + rays * rayFade * rayPower + shafts * mix(0.24, 0.05, nightF));
 
+      // Gentle horizon vignette glow (zero clipping)
+      col = min(col, vec3(1.0));
       gl_FragColor = vec4(col, 1.0);
     }
   `;
@@ -320,19 +388,29 @@
         // Blinn-Phong specular
         float spec = pow(max(dot(N, H), 0.0), uShininess) * uSpecStrength;
 
-        // Soft Fresnel rim pop
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uRimStrength;
+        // Soft Fresnel rim pop + sky reflection sheen on glossy materials
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        float rim = fresnel * uRimStrength;
+        vec3 skySheen = uSkyColor * fresnel * uSpecStrength * 0.42;
 
-        col = base * (amb * 0.62 + uLightColor * toon * 0.72)
+        // Subtle world-space ground contact AO so props, stumps, and the hero sit solidly on earth
+        float groundAO = mix(0.82, 1.0, smoothstep(-0.05, 1.35, vWorldPos.y));
+
+        col = base * (amb * 0.60 + uLightColor * toon * 0.78) * groundAO
             + uLightColor * spec
+            + skySheen
             + uRimColor * rim
             + uEmissive;
+
+        // Vibrant filmic contrast + subtle shadow warmth so lighting pops like a cinema still
+        col = col / (col + vec3(0.88)) * 1.42;
       }
 
-      // Smooth aerial perspective distance fog
+      // Smooth aerial perspective + low-valley atmospheric height mist
       float fogF = clamp((vViewDist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
       fogF = fogF * fogF;
-      col = mix(col, uFogColor, fogF * 0.94);
+      float lowMist = clamp(1.0 - vWorldPos.y / 14.0, 0.0, 1.0) * smoothstep(18.0, uFogEnd * 0.75, vViewDist) * 0.28;
+      col = mix(col, uFogColor, clamp(fogF * 0.94 + lowMist, 0.0, 0.96));
 
       gl_FragColor = vec4(col, alpha);
     }
@@ -621,13 +699,13 @@
   }
 
   // Distant soft mountain ridge silhouettes
-  function makeMountainRangeData(width = 160, segs = 28) {
+  function makeMountainRangeData(width = 160, segs = 28, heightScale = 1.0, phase = 0) {
     const p = [], n = [], u = [], idx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
       const x = (t - 0.5) * width;
-      const ridge = 14 + Math.sin(t * Math.PI * 5.2) * 8 + Math.cos(t * Math.PI * 11.3) * 4.5
-        - Math.exp(-Math.pow((t - 0.5) * 4.2, 2)) * 12; // dip gracefully in the center for the glowing sun!
+      const ridge = (14 + Math.sin(t * Math.PI * 5.2 + phase) * 8 + Math.cos(t * Math.PI * 11.3 - phase * 0.7) * 4.5
+        - Math.exp(-Math.pow((t - 0.5) * 4.2, 2)) * 12) * heightScale; // dip gracefully in the center for the glowing sun!
       p.push(x, -6, 0); n.push(0, 0.5, 0.86); u.push(t, 1);
       p.push(x, Math.max(2, ridge), 0); n.push(0, 0.7, 0.7); u.push(t, 0);
     }
@@ -635,6 +713,132 @@
       const o = i * 2;
       idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
     }
+    return { positions: p, normals: n, uvs: u, indices: idx };
+  }
+
+  // Faceted diamond crystal gem for floating mid-air collectibles
+  function makeGemData() {
+    const p = [], n = [], u = [], idx = [];
+    const top = [0, 0.62, 0], bot = [0, -0.62, 0];
+    const ring = [];
+    const sides = 6;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      ring.push([Math.cos(a) * 0.42, 0.06, Math.sin(a) * 0.42]);
+    }
+    const pushTri = (a, b, c) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+      const bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const base = p.length / 3;
+      p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      u.push(0.5, 0, 0, 1, 1, 1);
+      idx.push(base, base + 1, base + 2);
+    };
+    for (let i = 0; i < sides; i++) {
+      const a = ring[i], b = ring[(i + 1) % sides];
+      pushTri(top, b, a);
+      pushTri(bot, a, b);
+    }
+    return { positions: p, normals: n, uvs: u, indices: idx };
+  }
+
+  // Aggressive angled shark-fin razor tooth for the chainsaw blade
+  function makeSharkToothData() {
+    const p = [], n = [], u = [], idx = [];
+    const pushQuad = (a, b, c, d) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+      const bx = d[0] - a[0], by = d[1] - a[1], bz = d[2] - a[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const base = p.length / 3;
+      p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+      n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      u.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const pushTri = (a, b, c) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+      const bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const base = p.length / 3;
+      p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      u.push(0, 0, 1, 0, 0.5, 1);
+      idx.push(base, base + 1, base + 2);
+    };
+    const hw = 0.095, htw = 0.025;
+    // Swept razor profile: flat base, aggressive forward-raking tip pointing -Z/+Y
+    const l0 = [-hw, -0.05, 0.10], l1 = [-hw, -0.05, -0.10], l2 = [-htw, 0.13, -0.15], l3 = [-htw, 0.05, 0.05];
+    const r0 = [hw, -0.05, 0.10],  r1 = [hw, -0.05, -0.10],  r2 = [htw, 0.13, -0.15],  r3 = [htw, 0.05, 0.05];
+    pushQuad(l0, l1, l2, l3); // left bevel
+    pushQuad(r1, r0, r3, r2); // right bevel
+    pushQuad(l3, l2, r2, r3); // top rake
+    pushQuad(l1, l0, r0, r1); // base
+    pushQuad(l2, l1, r1, r2); // cutting edge
+    pushQuad(l0, l3, r3, r0); // rear slope
+    return { positions: p, normals: n, uvs: u, indices: idx };
+  }
+
+  // Sleek beveled wedge/armor cowl for chainsaw body & bucking spikes
+  function makeWedgeData() {
+    const p = [], n = [], u = [], idx = [];
+    const pushQuad = (a, b, c, d) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+      const bx = d[0] - a[0], by = d[1] - a[1], bz = d[2] - a[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const base = p.length / 3;
+      p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+      n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      u.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const pushTri = (a, b, c) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+      const bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const base = p.length / 3;
+      p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      u.push(0, 0, 1, 0, 0.5, 1);
+      idx.push(base, base + 1, base + 2);
+    };
+    const bl = [-0.5, -0.5, 0.5], br = [0.5, -0.5, 0.5], tr = [0.5, 0.5, 0.5], tl = [-0.5, 0.5, 0.5];
+    const fl = [-0.5, -0.5, -0.5], fr = [0.5, -0.5, -0.5];
+    pushQuad(bl, br, tr, tl); // back (+Z)
+    pushQuad(fr, fl, bl, br); // bottom (-Y)
+    pushQuad(tl, tr, fr, fl); // slope
+    pushTri(fl, bl, tl);      // left (-X)
+    pushTri(br, fr, tr);      // right (+X)
+    return { positions: p, normals: n, uvs: u, indices: idx };
+  }
+
+  // Tapered directional chevron arrowhead for aiming arc
+  function makeChevronData() {
+    const p = [
+      0, 0, -0.5,   0.46, 0, 0.25,   0, 0, 0.02,
+      0, 0, -0.5,   0, 0, 0.02,     -0.46, 0, 0.25,
+      0, -0.09, -0.5, 0.46, -0.09, 0.25, 0, -0.09, 0.02,
+      0, -0.09, -0.5, 0, -0.09, 0.02, -0.46, -0.09, 0.25,
+    ];
+    const n = [
+      0,1,0, 0,1,0, 0,1,0,
+      0,1,0, 0,1,0, 0,1,0,
+      0,-1,0, 0,-1,0, 0,-1,0,
+      0,-1,0, 0,-1,0, 0,-1,0,
+    ];
+    const u = [0.5,0, 1,1, 0.5,0.6, 0.5,0, 0.5,0.6, 0,1, 0.5,0, 1,1, 0.5,0.6, 0.5,0, 0.5,0.6, 0,1];
+    const idx = [0,1,2, 3,4,5, 6,8,7, 9,11,10];
     return { positions: p, normals: n, uvs: u, indices: idx };
   }
 
@@ -853,7 +1057,12 @@
         ],
         bushTuft: buildGeometry(gl, makeTuftBushData(10)),
         flag: buildGeometry(gl, makeFlagData()),
-        mountains: buildGeometry(gl, makeMountainRangeData(180, 32)),
+        mountains: buildGeometry(gl, makeMountainRangeData(180, 32, 1.0, 0)),
+        mountainsFar: buildGeometry(gl, makeMountainRangeData(230, 38, 1.48, 1.9)),
+        gem: buildGeometry(gl, makeGemData()),
+        sharkTooth: buildGeometry(gl, makeSharkToothData()),
+        wedge: buildGeometry(gl, makeWedgeData()),
+        chevron: buildGeometry(gl, makeChevronData()),
         sphere: buildGeometry(gl, makeSphereData(10, 14)),
         hillR: buildGeometry(gl, makeHillData(66, 220, 18, 54, 1)),
         hillL: buildGeometry(gl, makeHillData(66, 220, 18, 54, -1)),

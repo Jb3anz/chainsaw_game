@@ -1,0 +1,15 @@
+{
+  "name": "chainsaw-cut",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js && node --check src/audio.js && node --check src/textures.js && node --check src/engine3d.js && node --check src/levels.js && node --check src/meta.js && node --check src/tutorial.js && node --check src/decor.js && node --check src/rambo.js && node --check src/game.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

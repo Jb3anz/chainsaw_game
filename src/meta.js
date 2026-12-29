@@ -43,11 +43,11 @@
   };
   // Economy unit U = what a casual player earns per cleared level at their current upgrade level.
   // All side-income (crates, chests, streaks) is expressed in U so it stays a fixed ~10-30% of income at every stage.
-  const UPGRADE_STEPS = 24;
+  const UPGRADE_STEPS = 28;
   function unit() {
     const up = (G && G.save.upgrades) || {};
     const f = Object.values(up).reduce((a, b) => a + (b || 0), 0) / UPGRADE_STEPS;
-    return Math.round(150 * (1 + 3 * Math.min(1, f)));
+    return Math.round(140 * (1 + 2.6 * Math.min(1, f)));
   }
   const SKIP_COINS = { wood: 0.4, iron: 1.2, gold: 3.5 };   // x unit
   const RARITY_COL = { common: '#9fb3d9', rare: '#4aa8ff', epic: '#b45cff', legendary: '#ffb521' };
@@ -85,6 +85,249 @@
     if (!s.streak) s.streak = { day: 0, last: '', claimed: '' };
     if (!s.daily || s.daily.date !== today()) s.daily = newDaily(game);
     if (!s.keyChests) s.keyChests = {};
+    if (typeof s.xp !== 'number') s.xp = 0;
+    if (typeof s.rank !== 'number') s.rank = 1;
+    if (typeof s.winStreak !== 'number') s.winStreak = 0;
+    if (typeof s.bestStreak !== 'number') s.bestStreak = 0;
+    if (typeof s.shields !== 'number') s.shields = 0;
+    if (typeof s.spinTokens !== 'number') s.spinTokens = 0;
+    if (typeof s.spinDay !== 'string') s.spinDay = '';
+    if (typeof s.gemsTotal !== 'number') s.gemsTotal = 0;
+  }
+
+  // ---------------- Rank XP Track, Win Streak & Lucky Spin ----------------
+  const RANK_TITLES = [
+    { min: 1, name: 'Sapling', icon: '🌱' },
+    { min: 2, name: 'Twig Cutter', icon: '🪓' },
+    { min: 3, name: 'Chopper', icon: '🪵' },
+    { min: 5, name: 'Timber Ace', icon: '⚡' },
+    { min: 7, name: 'Blade Master', icon: '🗡️' },
+    { min: 10, name: 'Forest King', icon: '👑' },
+    { min: 14, name: 'Mythic Saw', icon: '🔥' },
+  ];
+  const rankMeta = (r) => {
+    let cur = RANK_TITLES[0];
+    for (const t of RANK_TITLES) if (r >= t.min) cur = t;
+    return cur;
+  };
+  const xpForRank = (r) => Math.round(180 + (r - 1) * 140 + Math.pow(Math.max(0, r - 1), 1.35) * 40);
+  const spinAvailable = () => !!(G && (G.save.spinDay !== today() || (G.save.spinTokens || 0) > 0));
+
+  function rankRewardFor(r) {
+    if (r % 4 === 0) return { type: 'crate', crate: 'gold' };
+    if (r % 3 === 0) return { type: 'spin' };
+    if (r % 2 === 0) return { type: 'crate', crate: 'iron' };
+    return { type: 'coin', amount: Math.round(unit() * (1.2 + r * 0.25)), rarity: 'rare' };
+  }
+
+  function addXP(game, amount) {
+    ensureSave(game);
+    const s = game.save;
+    s.xp += Math.max(0, Math.round(amount));
+    const leveled = [];
+    while (s.xp >= xpForRank(s.rank)) {
+      s.xp -= xpForRank(s.rank);
+      s.rank += 1;
+      const rw = rankRewardFor(s.rank);
+      if (rw.type === 'spin') s.spinTokens += 1;
+      else if (rw.type === 'shield') s.shields += 1;
+      else grant(rw);
+      leveled.push({ rank: s.rank, title: rankMeta(s.rank), reward: rw });
+    }
+    return { leveled, xpGain: Math.round(amount), xp: s.xp, need: xpForRank(s.rank), rank: s.rank };
+  }
+
+  function streakMultPct(streak) { return streak <= 1 ? 0 : Math.min(50, (streak - 1) * 10); }
+
+  function rewardLabel(rw) {
+    if (!rw) return '';
+    if (rw.type === 'coin') return `+${rw.amount} Logs`;
+    if (rw.type === 'crate') return `${CRATES[rw.crate].icon} ${CRATES[rw.crate].name}`;
+    if (rw.type === 'spin') return '🎡 +1 Free Spin';
+    if (rw.type === 'shield') return '🛡️ Streak Shield';
+    if (rw.type === 'booster') return '🔥 Rambo Boost';
+    return 'Bonus!';
+  }
+
+  function renderPostRunBar(cardEl, info) {
+    if (!cardEl || !G) return;
+    let host = cardEl.querySelector('.retention-box');
+    if (!host) {
+      host = el('div', 'retention-box');
+      const anchor = cardEl.querySelector('.btn-start, .btn-retry');
+      if (anchor) cardEl.insertBefore(host, anchor);
+      else cardEl.appendChild(host);
+    }
+    const s = G.save, need = xpForRank(s.rank), pct = Math.min(100, Math.round((s.xp / need) * 100));
+    const rm = rankMeta(s.rank);
+    const xpGain = info && info.xpGain ? `+${info.xpGain} XP` : '';
+    const lvTag = info && info.leveled && info.leveled.length
+      ? `<div class="ret-lvup">🎉 RANK ${s.rank} ${rm.icon} ${rm.name}! (${rewardLabel(info.leveled[info.leveled.length - 1].reward)})</div>` : '';
+    const streakLine = s.winStreak > 0
+      ? `<span class="ret-chip fire">🔥 ${s.winStreak} Streak${s.winStreak > 1 ? ` (+${streakMultPct(s.winStreak)}%)` : ''}</span>`
+      : `<span class="ret-chip">Win to start a 🔥 Streak</span>`;
+    const shieldLine = s.shields > 0 ? `<span class="ret-chip shield">🛡️ ${s.shields}</span>` : '';
+    const spinLine = spinAvailable() ? `<span class="ret-chip spin">🎡 Spin Ready!</span>` : '';
+    host.innerHTML = `${lvTag}
+      <div class="ret-row">
+        <span class="ret-rank">${rm.icon} Rank ${s.rank} · ${rm.name}</span>
+        <span class="ret-xp">${xpGain}</span>
+      </div>
+      <div class="ret-bar"><i style="width:${pct}%"></i></div>
+      <div class="ret-meta">${s.xp}/${need} XP to next reward · ${streakLine} ${shieldLine} ${spinLine}</div>`;
+    if (info && info.leveled && info.leveled.length) {
+      setTimeout(() => { confetti(cardEl.parentElement || document.body, 36); sound.playBonusSlice && sound.playBonusSlice(5); }, 350);
+    }
+  }
+
+  function showRankTrack() {
+    ensureSave(G);
+    const s = G.save, need = xpForRank(s.rank), pct = Math.min(100, Math.round((s.xp / need) * 100));
+    const rm = rankMeta(s.rank);
+    const rows = Array.from({ length: 6 }, (_, i) => {
+      const r = Math.max(1, s.rank - 1) + i;
+      const t = rankMeta(r), rw = rankRewardFor(r);
+      const done = r <= s.rank, next = r === s.rank + 1;
+      return `<div class="rank-row ${done ? 'done' : ''} ${next ? 'next' : ''}">
+        <span class="rr-num">${t.icon} Lv.${r}</span>
+        <span class="rr-name">${t.name}</span>
+        <span class="rr-rw">${done ? '✓' : rewardLabel(rw)}</span>
+      </div>`;
+    }).join('');
+    const o = overlay(`<div class="meta-card"><div class="modal-ribbon win-ribbon">🏆 TIMBER RANK</div>
+      <div class="rank-hero">
+        <div class="rh-icon">${rm.icon}</div>
+        <div class="rh-mid">
+          <b>Rank ${s.rank} · ${rm.name}</b>
+          <div class="ret-bar big"><i style="width:${pct}%"></i></div>
+          <small>${s.xp} / ${need} XP · Best Streak 🔥 ${s.bestStreak} · 💎 ${s.gemsTotal}</small>
+        </div>
+      </div>
+      <div class="rank-stats">
+        <div><span>🔥</span><b>${s.winStreak}</b><small>Streak</small></div>
+        <div><span>🛡️</span><b>${s.shields}</b><small>Shields</small></div>
+        <div><span>🎡</span><b>${(s.spinTokens || 0) + (s.spinDay !== today() ? 1 : 0)}</b><small>Spins</small></div>
+      </div>
+      <div class="rank-list">${rows}</div>
+      <button class="btn btn-start" id="rk-spin"><span class="btn-shine"></span><span>🎡 OPEN LUCKY WHEEL</span></button>
+      <button class="btn btn-ghost" id="rk-close">CLOSE</button></div>`);
+    o.querySelector('#rk-close').onclick = () => { sound.playClick(); o.remove(); };
+    o.querySelector('#rk-spin').onclick = () => { sound.playClick(); o.remove(); showSpinWheel(); };
+  }
+
+  // ---------------- Interactive Canvas Lucky Spin Wheel ----------------
+  function showSpinWheel() {
+    ensureSave(G);
+    const s = G.save;
+    const isFree = s.spinDay !== today();
+    const tokens = s.spinTokens || 0;
+    const canSpin = isFree || tokens > 0;
+    const U = unit();
+    const slices = [
+      { label: `+${Math.round(U * 1.2)}`, sub: 'LOGS', col: '#ffd23f', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 1.2), rarity: 'common' } },
+      { label: 'WOOD', sub: 'CRATE', col: '#ff8a3d', txt: '#fff', it: { type: 'crate', crate: 'wood' } },
+      { label: 'SHIELD', sub: 'STREAK', col: '#2ee6f6', txt: '#0f1d4a', it: { type: 'shield' } },
+      { label: `+${Math.round(U * 2.5)}`, sub: 'LOGS', col: '#25d46b', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 2.5), rarity: 'rare' } },
+      { label: 'RAMBO', sub: 'BOOST', col: '#ff3d8a', txt: '#fff', it: { type: 'booster', booster: 'rambo' } },
+      { label: 'IRON', sub: 'CRATE', col: '#7c9cff', txt: '#fff', it: { type: 'crate', crate: 'iron' } },
+      { label: `+${Math.round(U * 4.5)}`, sub: 'JACKPOT', col: '#ffd23f', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 4.5), rarity: 'epic' } },
+      { label: 'GOLD', sub: 'CRATE', col: '#b45cff', txt: '#fff', it: { type: 'crate', crate: 'gold' } },
+    ];
+    const o = overlay(`<div class="meta-card wheel-card"><div class="modal-ribbon shop-ribbon">🎡 LUCKY SPIN</div>
+      <div class="wheel-sub">${isFree ? 'Daily FREE spin ready!' : tokens > 0 ? `${tokens} Spin Token${tokens > 1 ? 's' : ''} ready!` : 'Earn spins from 3★ clears & Rank-Ups'}</div>
+      <div class="wheel-wrap">
+        <div class="wheel-pin">▼</div>
+        <canvas id="lucky-wheel-cv" width="320" height="320"></canvas>
+      </div>
+      <div id="wheel-res" class="wheel-res"></div>
+      <button class="btn btn-start" id="wh-spin" ${canSpin ? '' : 'disabled'}><span class="btn-shine"></span><span>${isFree ? 'SPIN FREE!' : tokens > 0 ? 'USE SPIN TOKEN' : 'COME BACK TOMORROW'}</span></button>
+      <button class="btn btn-ghost" id="wh-close">CLOSE</button></div>`);
+
+    const cv = o.querySelector('#lucky-wheel-cv'), ctx = cv.getContext('2d');
+    const N = slices.length, arc = (Math.PI * 2) / N;
+    let angle = -Math.PI / 2 - arc / 2, spinning = false, lastTickIdx = -1;
+
+    const drawWheel = (ang) => {
+      ctx.clearRect(0, 0, 320, 320);
+      ctx.save();
+      ctx.translate(160, 160);
+      ctx.rotate(ang);
+      for (let i = 0; i < N; i++) {
+        const a0 = i * arc, sl = slices[i];
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 146, a0, a0 + arc);
+        ctx.closePath();
+        ctx.fillStyle = sl.col;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#0f1d4a';
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(a0 + arc / 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = sl.txt;
+        ctx.font = '400 18px "Titan One", "Fredoka", sans-serif';
+        ctx.fillText(sl.label, 130, -2);
+        ctx.font = '700 11px "Fredoka", sans-serif';
+        ctx.fillText(sl.sub, 130, 14);
+        ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, 146, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#0f1d4a'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#0f1d4a'; ctx.stroke();
+      ctx.fillStyle = '#ff3d8a'; ctx.font = '400 18px "Titan One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 1);
+      ctx.restore();
+    };
+    drawWheel(angle);
+
+    o.querySelector('#wh-close').onclick = () => { if (!spinning) { sound.playClick(); o.remove(); } };
+    const spinBtn = o.querySelector('#wh-spin'), resEl = o.querySelector('#wheel-res');
+    spinBtn.onclick = () => {
+      if (spinning || !spinAvailable()) return;
+      spinning = true;
+      spinBtn.disabled = true;
+      if (s.spinDay !== today()) s.spinDay = today();
+      else s.spinTokens = Math.max(0, (s.spinTokens || 0) - 1);
+      persist(); render();
+
+      const weights = [26, 20, 14, 16, 10, 8, 4, 2];
+      const tot = weights.reduce((a, b) => a + b, 0);
+      let pickR = Math.random() * tot, winIdx = 0;
+      for (let i = 0; i < weights.length; i++) { if ((pickR -= weights[i]) < 0) { winIdx = i; break; } }
+
+      const startAng = angle;
+      const targetSliceCenter = winIdx * arc + arc / 2;
+      const finalMod = ((-Math.PI / 2) - targetSliceCenter) % (Math.PI * 2);
+      let delta = finalMod - (startAng % (Math.PI * 2));
+      if (delta <= 0) delta += Math.PI * 2;
+      const totalRot = Math.PI * 2 * 6 + delta;
+      const dur = 4200, t0 = performance.now();
+
+      const step = (ts) => {
+        const k = Math.min(1, (ts - t0) / dur);
+        const eased = 1 - Math.pow(1 - k, 4);
+        angle = startAng + totalRot * eased;
+        drawWheel(angle);
+        const norm = (((-Math.PI / 2) - angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const idx = Math.floor(norm / arc) % N;
+        if (idx !== lastTickIdx) { lastTickIdx = idx; sound.playClick(); }
+        if (k < 1) { requestAnimationFrame(step); return; }
+
+        spinning = false;
+        const win = slices[winIdx];
+        if (win.it.type === 'shield') { s.shields = (s.shields || 0) + 1; persist(); }
+        else grant(win.it);
+        sound.playVictory && sound.playVictory();
+        confetti(o, 42);
+        resEl.textContent = `WON: ${rewardLabel(win.it.type === 'shield' ? { type: 'shield' } : win.it)}!`;
+        const leftFree = s.spinDay !== today(), leftTok = s.spinTokens || 0;
+        spinBtn.disabled = !(leftFree || leftTok > 0);
+        spinBtn.querySelector('span:last-child').textContent = leftFree ? 'SPIN FREE!' : leftTok > 0 ? `SPIN AGAIN (${leftTok})` : 'COME BACK TOMORROW';
+        render();
+      };
+      requestAnimationFrame(step);
+    };
   }
   function newDaily(game) {
     const d = today();
@@ -167,9 +410,14 @@
     G.popupLayer.appendChild(t);
     setTimeout(() => t.remove(), 2400);
   }
-  function overlay(inner, cls = '') {
+  function overlay(inner, cls = '', dismissable = true) {
     const o = el('section', 'modal-backdrop meta-overlay ' + cls, inner);
     o.style.zIndex = 70;
+    if (dismissable) {
+      o.addEventListener('click', (e) => {
+        if (e.target === o) { sound.playClick(); o.remove(); }
+      });
+    }
     document.getElementById('game-root').appendChild(o);
     return o;
   }
@@ -191,9 +439,17 @@
       <div class="gacha-hint">TAP TO OPEN</div>
       <div class="gacha-items"></div>
       <button class="btn btn-start gacha-collect hidden"><span class="btn-shine"></span><span>COLLECT</span></button>
-    </div>`);
+    </div>`, '', false);
     const crate = o.querySelector('.gacha-crate'), hint = o.querySelector('.gacha-hint'), box = o.querySelector('.gacha-items'), btn = o.querySelector('.gacha-collect');
     let stage = 0;
+    const collect = () => {
+      if (stage !== 2) return;
+      stage = 3;
+      sound.playClick();
+      items.forEach(grant);
+      o.remove(); render();
+      if (onDone) onDone();
+    };
     const reveal = () => {
       if (stage) return; stage = 1;
       hint.textContent = '';
@@ -208,17 +464,13 @@
           box.insertAdjacentHTML('beforeend', cardHtml(it, 'pop'));
           sound.playBonusSlice(rar === 'legendary' ? 5 : rar === 'epic' ? 4 : rar === 'rare' ? 3 : 1);
           if (rar === 'legendary' || rar === 'epic') confetti(o, 40);
-          if (i === items.length - 1) setTimeout(() => btn.classList.remove('hidden'), 500);
-        }, 600 + i * 800));
-      }, 1100);
+          if (i === items.length - 1) setTimeout(() => { stage = 2; btn.classList.remove('hidden'); }, 450);
+        }, 500 + i * 650));
+      }, 900);
     };
-    crate.addEventListener('click', reveal); o.addEventListener('click', (e) => { if (e.target === o) reveal(); });
-    btn.addEventListener('click', () => {
-      sound.playClick();
-      items.forEach(grant);
-      o.remove(); render();
-      if (onDone) onDone();
-    });
+    crate.addEventListener('click', reveal);
+    o.addEventListener('click', (e) => { if (e.target === o) { if (stage === 0) reveal(); else if (stage === 2) collect(); } });
+    btn.addEventListener('click', collect);
   }
 
   function openSlot(i) {
@@ -265,9 +517,10 @@
       <div class="gacha-hint">Pick one — the others stay closed forever…</div>
       <div class="chest-row">${[0, 1, 2].map((i) => `<button class="chest" data-i="${i}"><span class="chest-lid">🎁</span><span class="chest-reveal"></span></button>`).join('')}</div>
       <button class="btn btn-start gacha-collect hidden"><span class="btn-shine"></span><span>NICE!</span></button>
-    </div>`);
+    </div>`, '', false);
     const chests = [...o.querySelectorAll('.chest')], btn = o.querySelector('.gacha-collect');
-    let chosen = -1;
+    let chosen = -1, readyClose = false;
+    const finishChest = () => { sound.playClick(); o.remove(); G.save.pendingChest = 0; persist(); render(); if (done) done(); };
     const fillReveal = (b, it) => { const v = itemView(it); b.querySelector('.chest-reveal').innerHTML = `<span class="cr-art">${v.swatch ? '🪚' : v.icon}</span><span class="cr-name">${v.name}</span>`; b.classList.add('open', 'r-' + v.rarity); };
     chests.forEach((b) => b.addEventListener('click', () => {
       if (chosen >= 0) return;
@@ -279,11 +532,12 @@
         sound.playBonusSlice(4); confetti(o, 36);
         grant(rewards[chosen]);
         // near-miss: peek at what the other two held
-        chests.forEach((o2, i) => { if (i !== chosen) setTimeout(() => { fillReveal(o2, rewards[i]); o2.classList.add('missed'); sound.playClick(); }, 700 + (i === 0 ? 0 : 450)); });
-        setTimeout(() => btn.classList.remove('hidden'), 1700);
-      }, 650);
+        chests.forEach((o2, i) => { if (i !== chosen) setTimeout(() => { fillReveal(o2, rewards[i]); o2.classList.add('missed'); sound.playClick(); }, 600 + (i === 0 ? 0 : 380)); });
+        setTimeout(() => { readyClose = true; btn.classList.remove('hidden'); }, 1500);
+      }, 550);
     }));
-    btn.addEventListener('click', () => { sound.playClick(); o.remove(); G.save.pendingChest = 0; persist(); render(); if (done) done(); });
+    o.addEventListener('click', (e) => { if (e.target === o && readyClose) finishChest(); });
+    btn.addEventListener('click', finishChest);
   }
   function hasPendingChest() { return !!(G && G.save.pendingChest); }
 
@@ -423,12 +677,28 @@
     const sel = title.querySelector('.level-selector');
     ui.bar = el('div', 'next-world'); sel.after(ui.bar);
     ui.crates = el('div', 'crate-dock'); title.appendChild(ui.crates);
-    ui.tools = el('div', 'meta-tools', `<button id="title-daily-btn" class="round-meta" aria-label="Bounties">🎯<span class="notif-dot hidden" id="daily-dot"></span></button><button id="title-streak-btn" class="round-meta" aria-label="Streak">🔥<span class="notif-dot hidden" id="streak-dot"></span></button><button id="title-settings-btn" class="round-meta" aria-label="Settings">⚙️</button>`);
+    const svgSpin = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>';
+    const svgRank = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4M6 4h12v5a6 6 0 0 1-12 0V4zM12 15v4M8 20h8"/></svg>';
+    const svgGoal = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>';
+    const svgFire = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4.5-3 6-3 10a4 4 0 0 0 8 0c0-2-1-3.5-2-5-.5 2-2 2.5-2 2.5S15 6 12 2z"/></svg>';
+    const svgGear = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+    ui.tools = el('div', 'meta-tools',
+      `<button id="title-spin-btn" class="round-meta spin-btn" aria-label="Lucky Spin" title="Lucky Spin">${svgSpin}<small>SPIN</small><span class="notif-dot hidden" id="spin-dot"></span></button>` +
+      `<button id="title-rank-btn" class="round-meta" aria-label="Rank Track" title="Rank Track">${svgRank}<small>RANK</small></button>` +
+      `<button id="title-daily-btn" class="round-meta" aria-label="Bounties" title="Bounties">${svgGoal}<small>GOALS</small><span class="notif-dot hidden" id="daily-dot"></span></button>` +
+      `<button id="title-streak-btn" class="round-meta" aria-label="Streak" title="Daily Streak">${svgFire}<small>DAILY</small><span class="notif-dot hidden" id="streak-dot"></span></button>` +
+      `<button id="title-settings-btn" class="round-meta" aria-label="Settings" title="Settings">${svgGear}<small>OPTS</small></button>`
+    );
     ui.tools.querySelector('#title-settings-btn').onclick = () => { sound.unlock(); sound.playClick(); showSettings(); };
+    ui.tools.querySelector('#title-spin-btn').onclick = () => { sound.unlock(); sound.playClick(); showSpinWheel(); };
+    ui.tools.querySelector('#title-rank-btn').onclick = () => { sound.unlock(); sound.playClick(); showRankTrack(); };
     title.appendChild(ui.tools);
     ui.row = ui.tools;
     ui.tools.querySelector('#title-daily-btn').onclick = () => { sound.unlock(); sound.playClick(); showBounties(); };
     ui.tools.querySelector('#title-streak-btn').onclick = () => { sound.unlock(); sound.playClick(); showStreak(); };
+    ui.rankPill = el('button', 'title-rank-pill');
+    ui.rankPill.onclick = () => { sound.unlock(); sound.playClick(); showRankTrack(); };
+    title.appendChild(ui.rankPill);
     render();
     syncClock(); setInterval(syncClock, 5 * 60e3);
     setInterval(tick, 1000);
@@ -444,17 +714,30 @@
     const near = away <= 3;
     ui.bar.innerHTML = `<div class="nw-track">${Array.from({ length: WORLD_SIZE }, (_, i) => `<i class="${i < inW ? 'on' : i === inW ? 'now' : ''}"></i>`).join('')}</div>
       <div class="nw-text">${WORLD_INFO[nk].icon} ${away === 1 ? '<b>1 level</b>' : `<b>${away} levels</b>`} to ${near ? BIOMES[nk].name : 'the next world'}</div>`;
-    // crate slots
+    // crate slots with clear labels, distinct icons, and progress fill
+    const tierIcons = { wood: '📦', iron: '🛡️', gold: '👑' };
     ui.crates.innerHTML = s.crates.map((c, i) => {
       if (!c) return `<div class="crate-slot empty"><span>＋</span></div>`;
+      const def = CRATES[c.type];
       const left = c.readyAt - now(), rdy = left <= 0;
-      return `<button class="crate-slot ${rdy ? 'ready' : ''} t-${c.type}" data-i="${i}"><span class="cs-icon">${CRATES[c.type].icon}</span><small class="cs-time">${rdy ? 'OPEN!' : fmt(left)}</small></button>`;
+      const pct = rdy ? 100 : Math.max(4, Math.min(100, Math.round((1 - left / def.ms) * 100)));
+      return `<button class="crate-slot ${rdy ? 'ready' : ''} t-${c.type}" data-i="${i}" title="${def.name}">
+        <span class="cs-icon">${tierIcons[c.type] || def.icon}</span>
+        <span class="cs-tier">${c.type.toUpperCase()}</span>
+        <small class="cs-time">${rdy ? 'OPEN!' : fmt(left)}</small>
+        <i class="cs-prog" style="width:${pct}%"></i>
+      </button>`;
     }).join('');
     ui.crates.querySelectorAll('button').forEach((b) => { b.onclick = () => { sound.unlock(); openSlot(+b.dataset.i); }; });
     // dots
-    const dd = ui.row.querySelector('#daily-dot'), sd = ui.row.querySelector('#streak-dot');
+    const dd = ui.row.querySelector('#daily-dot'), sd = ui.row.querySelector('#streak-dot'), spd = ui.row.querySelector('#spin-dot');
     dd.classList.toggle('hidden', !(dailyDone() && !s.daily.chestClaimed));
     sd.classList.toggle('hidden', !streakInfo().claimable);
+    if (spd) spd.classList.toggle('hidden', !spinAvailable());
+    if (ui.rankPill) {
+      const rm = rankMeta(s.rank), need = xpForRank(s.rank), pct = Math.min(100, Math.round((s.xp / need) * 100));
+      ui.rankPill.innerHTML = `<span class="rp-top">${rm.icon} <b>Lv.${s.rank}</b> ${s.winStreak > 1 ? `· 🔥${s.winStreak}` : ''}</span><span class="rp-bar"><i style="width:${pct}%"></i></span>`;
+    }
   }
   function tick() {
     if (!G || !ui.crates) return;
@@ -483,18 +766,58 @@
   }
   function onLevelComplete(game, info) {
     G = game; ensureSave(game);
+    const s = game.save;
     event(game, 'clear', 1);
     event(game, 'logs', info.logs);
     event(game, 'stars', info.stars);
     event(game, 'chain', info.chain);
     if (info.perfect) event(game, 'perfect', 1);
     if (info.tier >= 4) event(game, 'quad', 1);
+
+    // Hot Win Streak multiplier + periodic Streak Crate & Shield rewards!
+    s.winStreak = (s.winStreak || 0) + 1;
+    s.bestStreak = Math.max(s.bestStreak || 0, s.winStreak);
+    const pct = streakMultPct(s.winStreak);
+    const streakBonus = pct > 0 ? Math.round((game.lastEarned || 0) * pct / 100) : 0;
+    if (s.winStreak % 3 === 0) { addCrate('iron', true); toast(`🔥 ${s.winStreak}-WIN STREAK! Bonus Iron Crate!`); }
+    if (s.stats.cleared % 5 === 0) { s.shields = (s.shields || 0) + 1; toast(`🛡️ Streak Shield earned!`); }
+
+    // Spin Token earned on 3-star clears!
+    let spinEarned = false;
+    if (info.stars >= 3) { s.spinTokens = (s.spinTokens || 0) + 1; spinEarned = true; }
+
+    // Track gems + grant Rank XP
+    s.gemsTotal = (s.gemsTotal || 0) + (info.gems || 0);
+    const xpGain = 55 + info.logs * 3 + info.stars * 25 + (info.gems || 0) * 30 + (info.perfect ? 45 : 0);
+    const xpRes = addXP(game, xpGain);
+
     const tier = crateForRun(info.chain, info.perfect);
     let crate = null;
     if (tier) { addCrate(tier, true); crate = tier; }
-    if (info.level % 3 === 0 && !game.save.keyChests[info.level]) { game.save.keyChests[info.level] = 1; game.save.pendingChest = info.level; }
+    if (info.level % 3 === 0 && !s.keyChests[info.level]) { s.keyChests[info.level] = 1; s.pendingChest = info.level; }
     persist(); render();
-    return { crate, chest: info.level % 3 === 0 };
+    return Object.assign({ crate, chest: info.level % 3 === 0, streak: s.winStreak, streakBonus, spinEarned }, xpRes);
+  }
+
+  function onRunFail(game, info) {
+    G = game; ensureSave(game);
+    const s = game.save;
+    let note = '';
+    if (s.winStreak > 1) {
+      if (s.shields > 0) {
+        s.shields -= 1;
+        note = `🛡️ Shield saved your 🔥${s.winStreak} streak!`;
+      } else {
+        note = `🔥${s.winStreak} streak lost`;
+        s.winStreak = 0;
+      }
+    } else {
+      s.winStreak = 0;
+    }
+    s.gemsTotal = (s.gemsTotal || 0) + ((info && info.gems) || 0);
+    const xpRes = addXP(game, 18 + ((info && info.logs) || 0) * 2 + ((info && info.gems) || 0) * 20);
+    persist(); render();
+    return Object.assign({ note }, xpRes);
   }
   function trailTick(game, dt) {
     const s = game.save; if (!s.trail || s.trail === 'none') return;
@@ -519,13 +842,29 @@
     grid.appendChild(el('div', 'trail-title', '✨ BLADE TRAILS'));
     TRAILS.forEach((t) => {
       const owned = game.save.trails.includes(t.id), active = game.save.trail === t.id;
-      const card = el('button', 'skin-card trail-card' + (active ? ' active' : '') + (!owned ? ' locked' : ''));
+      const cost = t.cost || 0;
+      const canBuy = !owned && cost > 0 && game.save.bank >= cost;
+      const card = el('button', 'skin-card trail-card' + (active ? ' active' : '') + (!owned && !canBuy ? ' locked' : ''));
       card.dataset.rarity = t.rarity;
-      card.innerHTML = `<div class="skin-swatch">${t.icon}</div><div class="skin-name">${t.name}</div><div class="skin-status">${active ? 'EQUIPPED' : owned ? 'SELECT' : '📦 FROM CRATES'}</div>`;
-      card.onclick = () => { if (!owned) { sound.playFail(); return; } game.save.trail = t.id; sound.playClick(); persist(); game._renderSkinsDrawer(); };
+      card.innerHTML = `<div class="skin-swatch">${t.icon}</div><div class="skin-name">${t.name}</div><div class="skin-status">${active ? 'EQUIPPED' : owned ? 'SELECT' : cost > 0 ? `🪵 ${cost}` : '📦 CRATES'}</div>`;
+      card.onclick = () => {
+        sound.unlock();
+        if (owned) {
+          game.save.trail = t.id; sound.playClick(); persist(); game._renderSkinsDrawer();
+        } else if (cost > 0 && game.save.bank >= cost) {
+          game.save.bank -= cost;
+          game.save.trails.push(t.id);
+          game.save.trail = t.id;
+          sound.playFinishCross();
+          persist(); game._updateHUD(); game._renderSkinsDrawer();
+        } else {
+          sound.playFail();
+          game._shake(card);
+        }
+      };
       grid.appendChild(card);
     });
   }
 
-  window.Meta = { unit, now, init: build, render, onTitle, event, onChain, onLevelComplete, trailTick, applyBooster, renderTrails, showChestPick, hasPendingChest, addCrate, CRATES, ensureSave };
+  window.Meta = { unit, now, init: build, render, onTitle, event, onChain, onLevelComplete, onRunFail, renderPostRunBar, showRankTrack, showSpinWheel, trailTick, applyBooster, renderTrails, showChestPick, hasPendingChest, addCrate, CRATES, ensureSave };
 })();

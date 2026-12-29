@@ -4,7 +4,7 @@
 
 (function () {
   const { Engine3D, Mat4 } = window;
-  const { BIOMES, SAW_SKINS, TRAILS, UPGRADES, generateLevel, BIOME_ORDER, WORLD_SIZE, WORLD_INFO, biomeKeyForLevel } = window.GameData;
+  const { BIOMES, SAW_SKINS, TRAILS, CUSTOM_PAINTS, CUSTOM_BLADES, CUSTOM_GRIPS, UPGRADES, generateLevel, BIOME_ORDER, WORLD_SIZE, WORLD_INFO, biomeKeyForLevel } = window.GameData;
   const T = window.GameTextures;
   const sound = window.soundEngine;
 
@@ -47,9 +47,10 @@
       this.shakeX = 0;
       this.shakeY = 0;
 
-      // Player chainsaw state with REAL Newtonian projectile velocity, angular spin & elastic spring squash/stretch!
-      const GRAV = 28.0;
+      // Player chainsaw state: snappy yet clearly readable heroic arc with angular spin & squash/stretch!
+      const GRAV = 42.0;
       this.GRAV = GRAV;
+      this.slowMo = 1.0;
       this.saw = {
         x: 0, y: 0.72, z: -1.5,
         vx: 0, vy: 0, vz: 0,
@@ -88,6 +89,14 @@
         willHitStump: false,
         targetX: 0,
         targetZ: -15,
+        charge: 0,
+        power: false,
+        moved: false,
+        holdTime: 0,
+        snapBeep: false,
+        fromSlide: false,
+        airPointerId: null,
+        airStartX: 0,
       };
       this.keys = new Set();
 
@@ -105,6 +114,11 @@
       this.contextLost = false;
       this.acc = 0;
       this.inputLockUntil = 0;
+      this.customYaw = Math.PI - 0.52;
+      this.customDragging = false;
+      this.customDragX = 0;
+      this.customPointerId = null;
+      this.customTab = 'skin';
       this._readoutKey = '';
       this._tmpPos = {};
       // Scratch matrices: no per-frame allocations in the draw path
@@ -154,20 +168,23 @@
     _initSawGeo() {
       const e = this.engine;
       this.sg = {
-        body:  e.makeRoundBox(1.02, 0.98, 1.16, 0.26),
-        panel: e.makeRoundBox(0.14, 0.80, 0.66, 0.06),
-        plate: e.makeRoundBox(0.10, 0.80, 0.52, 0.05),
-        slot:  e.makeRoundBox(0.12, 0.07, 0.38, 0.03),
-        cover: e.makeRoundBox(0.62, 0.14, 0.52, 0.06),
-        cap:   e.makeRoundBox(0.20, 0.12, 0.20, 0.05),
-        dash:  e.makeRoundBox(0.08, 0.05, 0.20, 0.02),
-        conn:  e.makeRoundBox(0.30, 0.72, 0.30, 0.08),
-        bar:   e.makeRoundBox(0.20, 0.62, 1.56, 0.09),
-        inset: e.makeRoundBox(0.215, 0.34, 1.26, 0.07),
-        tooth: e.makeRoundBox(0.26, 0.14, 0.16, 0.045),
-        arch:  e.makeTube([[0,.40,-.50],[0,.78,-.52],[0,1.10,-.28],[0,1.14,.08],[0,.98,.38],[0,.50,.46]], 0.10),
-        grip1: e.makeTube([[0,.42,.52],[0,.70,.72],[0,.76,1.02],[0,.60,1.26],[0,.36,1.38]], 0.085),
-        grip2: e.makeTube([[0,.36,1.38],[0,.04,1.46],[0,-.26,1.32],[0,-.36,1.02],[0,-.34,.66]], 0.10),
+        body:   e.makeRoundBox(0.92, 0.78, 1.18, 0.14),
+        cowl:   e.makeRoundBox(0.76, 0.34, 0.94, 0.10),
+        skirt:  e.makeRoundBox(0.98, 0.24, 1.24, 0.08),
+        panel:  e.makeRoundBox(0.11, 0.62, 0.68, 0.045),
+        plate:  e.makeRoundBox(0.08, 0.56, 0.48, 0.035),
+        slot:   e.makeRoundBox(0.12, 0.055, 0.44, 0.02),
+        cover:  e.makeRoundBox(0.56, 0.12, 0.46, 0.05),
+        cap:    e.makeRoundBox(0.22, 0.10, 0.22, 0.04),
+        dash:   e.makeRoundBox(0.07, 0.045, 0.22, 0.015),
+        conn:   e.makeRoundBox(0.26, 0.58, 0.34, 0.06),
+        guard:  e.makeRoundBox(0.78, 0.46, 0.10, 0.03),
+        bar:    e.makeRoundBox(0.14, 0.50, 1.98, 0.06),
+        inset:  e.makeRoundBox(0.165, 0.22, 1.62, 0.04),
+        tooth:  e.geo.sharkTooth,
+        arch:   e.makeTube([[0,.30,-.44],[0,.66,-.40],[0,.84,-.18],[0,.84,.12],[0,.70,.36],[0,.36,.44]], 0.068),
+        grip1:  e.makeTube([[0,.30,.42],[0,.50,.68],[0,.52,1.02],[0,.38,1.26],[0,.16,1.34]], 0.072),
+        grip2:  e.makeTube([[0,.16,1.34],[0,-.12,1.32],[0,-.32,1.14],[0,-.36,.82],[0,-.30,.42]], 0.082),
       };
     }
 
@@ -195,6 +212,17 @@
         bonusPads: {},
         ringWhite: eng.createTexture(T.createRingTexture('#ffffff'), false),
         boostPad: eng.createTexture(T.createBoostPadTexture(), true),
+        water: eng.createTexture(T.createWaterTexture(), true),
+        bridgePlank: eng.createTexture(T.createBridgePlankTexture(), true),
+        podiumRing: eng.createTexture(T.createPodiumRingTexture(), false),
+        terrain: {
+          sunset: eng.createTexture(T.createTerrainTexture('sunset'), true),
+          meadow: eng.createTexture(T.createTerrainTexture('meadow'), true),
+          summer: eng.createTexture(T.createTerrainTexture('summer'), true),
+          autumn: eng.createTexture(T.createTerrainTexture('autumn'), true),
+          snow: eng.createTexture(T.createTerrainTexture('snow'), true),
+          night: eng.createTexture(T.createTerrainTexture('night'), true),
+        },
       };
       for (let i = 1; i <= 5; i++) {
         this.tex.bonusPads[i] = eng.createTexture(T.createBonusPadTexture(`${i}X`), false);
@@ -212,6 +240,8 @@
         upgrades: {},
         stats: { maxChain: 0, topTier: 0, perfects: 0, stars: 0, cleared: 0 },
         levelStars: {},
+        custom: { paint: 'default', blade: 'default', grip: 'default' },
+        ownedCustom: { paints: ['default', 'cyan'], blades: ['default', 'cyan'], grips: ['default', 'pink'] },
       };
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -223,6 +253,11 @@
       this.save.upgrades = Object.assign({}, this.save.upgrades);
       this.save.levelStars = Object.assign({}, this.save.levelStars);
       this.save.stats = Object.assign({ maxChain: 0, topTier: 0, perfects: 0, stars: 0, cleared: 0 }, this.save.stats);
+      this.save.custom = Object.assign({ paint: 'default', blade: 'default', grip: 'default' }, this.save.custom);
+      this.save.ownedCustom = Object.assign({ paints: ['default', 'cyan'], blades: ['default', 'cyan'], grips: ['default', 'pink'] }, this.save.ownedCustom);
+      if (!Array.isArray(this.save.ownedCustom.paints)) this.save.ownedCustom.paints = ['default', 'cyan'];
+      if (!Array.isArray(this.save.ownedCustom.blades)) this.save.ownedCustom.blades = ['default', 'cyan'];
+      if (!Array.isArray(this.save.ownedCustom.grips)) this.save.ownedCustom.grips = ['default', 'pink'];
       if (!Array.isArray(this.save.unlocked)) this.save.unlocked = ['classic'];
     }
 
@@ -231,7 +266,29 @@
     }
 
     getActiveSkin() {
-      return SAW_SKINS.find((s) => s.id === this.save.skin) || SAW_SKINS[0];
+      const base = SAW_SKINS.find((s) => s.id === this.save.skin) || SAW_SKINS[0];
+      const c = this.save.custom || {};
+      const out = Object.assign({}, base);
+      if (c.paint && c.paint !== 'default' && Array.isArray(CUSTOM_PAINTS)) {
+        const p = CUSTOM_PAINTS.find((x) => x.id === c.paint);
+        if (p && p.rgb) out.body = p.rgb;
+      }
+      if (c.blade && c.blade !== 'default' && Array.isArray(CUSTOM_BLADES)) {
+        const b = CUSTOM_BLADES.find((x) => x.id === c.blade);
+        if (b) {
+          if (b.blade) out.blade = b.blade;
+          if (b.glow) out.glow = b.glow;
+          if (b.neon !== undefined) out.neon = b.neon;
+        }
+      }
+      if (c.grip && c.grip !== 'default' && Array.isArray(CUSTOM_GRIPS)) {
+        const gr = CUSTOM_GRIPS.find((x) => x.id === c.grip);
+        if (gr) {
+          if (gr.handle) out.handle = gr.handle;
+          if (gr.grip) out.grip = gr.grip;
+        }
+      }
+      return out;
     }
 
     _impulseSquash(x, y, z) {
@@ -242,11 +299,12 @@
 
     // ---------- Upgrade-derived stats ----------
     upg(id) { return (this.save.upgrades && this.save.upgrades[id]) || 0; }
-    maxFuel() { return FUEL_BASE + 15 * this.upg('tank'); }
-    maxRange() { return 19.5 + 1.2 * this.upg('leap'); }
-    chainWindow() { return 2.6 + 0.3 * this.upg('chain'); }
-    leapCost(range) { return (10 + range * 0.5) * (this.level && this.level.levelNum === 1 ? 0.6 : 1); }
-    _chainMult() { return Math.min(4, 1 + Math.floor(this.chain / 6)); }
+    maxFuel() { return FUEL_BASE + 20 * this.upg('tank'); }
+    maxRange() { return 19.5 + 1.4 * this.upg('leap'); }
+    powerDmg() { return 1 + this.upg('power'); }
+    chainWindow() { return 2.8 + 0.35 * this.upg('chain'); }
+    leapCost(range) { return (9 + range * 0.45) * (this.level && this.level.levelNum === 1 ? 0.55 : 1); }
+    _chainMult() { return Math.min(4, 1 + Math.floor(this.chain / 5)); }
 
     // Position of a log at an arbitrary absolute time (also used to PREDICT logs in the aim preview)
     _logPos(l, time, out) {
@@ -286,9 +344,16 @@
         winModal: document.getElementById('win-modal'),
         menuBtn: document.getElementById('menu-btn'),
         skinsBtn: document.getElementById('skins-btn'),
+        customizeBtn: document.getElementById('customize-btn'),
         upgradesBtn: document.getElementById('upgrades-btn'),
         titleShopBtn: document.getElementById('title-shop-btn'),
+        titleCustomizeBtn: document.getElementById('title-customize-btn'),
         titleUpgradesBtn: document.getElementById('title-upgrades-btn'),
+        customizePanel: document.getElementById('customize-panel'),
+        customizeClose: document.getElementById('customize-close'),
+        customizeBank: document.getElementById('customize-bank'),
+        customizeTabs: document.getElementById('customize-tabs'),
+        customizeGrid: document.getElementById('customize-grid'),
         titleStack: document.getElementById('title-stack'),
         titleRamboBtn: document.getElementById('title-rambo-btn'),
         ramboHud: document.getElementById('rambo-hud'),
@@ -396,8 +461,181 @@
     _closeOverlays() {
       this.ui.skinsModal.classList.add('hidden');
       this.ui.upgradesModal.classList.add('hidden');
+      if (this.ui.customizePanel) this.ui.customizePanel.classList.add('hidden');
       this.paused = false;
       this.lastTs = performance.now();
+    }
+
+    openCustomize(tab) {
+      sound.unlock();
+      sound.playClick();
+      if (this.rambo && window.RamboMode) window.RamboMode.stop(this);
+      this.ui.skinsModal.classList.add('hidden');
+      this.ui.upgradesModal.classList.add('hidden');
+      this.ui.titleScreen.classList.add('hidden');
+      this.ui.mapScreen.classList.add('hidden');
+      this.ui.hud.classList.add('hidden');
+      this.ui.failModal.classList.add('hidden');
+      this.ui.winModal.classList.add('hidden');
+      this.ui.menuBtn.classList.remove('hidden');
+      this.paused = false;
+      this.customYaw = Math.PI - 0.52;
+      this.customDragging = false;
+      this.customTab = tab || this.customTab || 'skin';
+      this.state = 'customize';
+      if (this.ui.customizePanel) this.ui.customizePanel.classList.remove('hidden');
+      this._renderCustomize(this.customTab);
+      this._updateHUD();
+    }
+
+    closeCustomize() {
+      if (this.ui.customizePanel) this.ui.customizePanel.classList.add('hidden');
+      this.customDragging = false;
+      this.goToMenu();
+    }
+
+    _renderCustomize(tab) {
+      this.customTab = tab || this.customTab || 'skin';
+      if (!this.ui.customizePanel || !this.ui.customizeGrid) return;
+      if (this.ui.customizeBank) this.ui.customizeBank.textContent = this.save.bank;
+      if (this.ui.customizeTabs) {
+        this.ui.customizeTabs.querySelectorAll('.cust-tab').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === this.customTab);
+        });
+      }
+      const grid = this.ui.customizeGrid;
+      grid.innerHTML = '';
+      const rgb = (arr) => `rgb(${Math.round(arr[0]*255)}, ${Math.round(arr[1]*255)}, ${Math.round(arr[2]*255)})`;
+
+      if (this.customTab === 'skin') {
+        SAW_SKINS.forEach((skin) => {
+          const owned = this.save.unlocked.includes(skin.id);
+          const active = this.save.skin === skin.id;
+          const req = skin.req;
+          const have = req ? (this.save.stats[req.stat] || 0) : 0;
+          const reqMet = (!req || have >= req.n) && (skin.src || 'shop') === 'shop';
+          const card = document.createElement('button');
+          card.className = 'cust-card' + (active ? ' active' : '') + (!owned && !reqMet ? ' locked' : '');
+          card.innerHTML = `
+            <span class="cust-swatch" style="background:linear-gradient(135deg, ${rgb(skin.body)} 0%, ${rgb(skin.body)} 55%, ${rgb(skin.blade)} 100%); box-shadow:0 0 12px ${rgb(skin.glow)}66"></span>
+            <span class="cust-name">${skin.name}</span>
+            <span class="cust-price">${active ? 'ON' : owned ? 'EQUIP' : reqMet ? '🪵 ' + skin.cost : (req ? `${have}/${req.n}` : 'LOCKED')}</span>
+          `;
+          card.addEventListener('click', () => {
+            sound.unlock();
+            if (owned) {
+              this.save.skin = skin.id;
+              this._persist();
+              sound.playClick();
+              this._renderCustomize('skin');
+            } else if (reqMet && this.save.bank >= skin.cost) {
+              this.save.bank -= skin.cost;
+              this.save.unlocked.push(skin.id);
+              this.save.skin = skin.id;
+              this._persist();
+              this._updateHUD();
+              sound.playFinishCross();
+              this._spawnBladeSparks(0, 1.8, -3.2, 22);
+              this._renderCustomize('skin');
+            } else {
+              sound.playFail();
+              this._shake(card);
+            }
+          });
+          grid.appendChild(card);
+        });
+        return;
+      }
+
+      if (this.customTab === 'trail') {
+        const list = TRAILS || [];
+        list.forEach((tr) => {
+          const owned = this.save.trails && this.save.trails.includes(tr.id);
+          const active = this.save.trail === tr.id;
+          const canBuy = !owned && tr.cost > 0;
+          const card = document.createElement('button');
+          card.className = 'cust-card' + (active ? ' active' : '') + (!owned && !canBuy ? ' locked' : '');
+          card.innerHTML = `
+            <span class="cust-icon">${tr.icon || '✨'}</span>
+            <span class="cust-name">${tr.name}</span>
+            <span class="cust-price">${active ? 'ON' : owned ? 'EQUIP' : canBuy ? '🪵 ' + tr.cost : (tr.rarity || 'CRATE').toUpperCase()}</span>
+          `;
+          card.addEventListener('click', () => {
+            sound.unlock();
+            if (owned) {
+              this.save.trail = tr.id;
+              this._persist();
+              sound.playClick();
+              this._renderCustomize('trail');
+            } else if (canBuy && this.save.bank >= tr.cost) {
+              this.save.bank -= tr.cost;
+              if (!Array.isArray(this.save.trails)) this.save.trails = ['none'];
+              this.save.trails.push(tr.id);
+              this.save.trail = tr.id;
+              this._persist();
+              this._updateHUD();
+              sound.playFinishCross();
+              this._spawnBladeSparks(0, 1.8, -3.2, 20);
+              this._renderCustomize('trail');
+            } else {
+              sound.playFail();
+              this._shake(card);
+            }
+          });
+          grid.appendChild(card);
+        });
+        return;
+      }
+
+      // paint | blade | grip
+      const cfg = {
+        paint: { list: CUSTOM_PAINTS || [], ownedKey: 'paints', field: 'paint', colKey: 'rgb' },
+        blade: { list: CUSTOM_BLADES || [], ownedKey: 'blades', field: 'blade', colKey: 'glow' },
+        grip:  { list: CUSTOM_GRIPS  || [], ownedKey: 'grips',  field: 'grip',  colKey: 'handle' },
+      }[this.customTab];
+      if (!cfg) return;
+      const ownedArr = this.save.ownedCustom[cfg.ownedKey] || ['default'];
+      cfg.list.forEach((item) => {
+        const owned = item.id === 'default' || item.cost === 0 || ownedArr.includes(item.id);
+        const active = (this.save.custom[cfg.field] || 'default') === item.id;
+        const primary = item[cfg.colKey] ? rgb(item[cfg.colKey]) : (item.hex && !item.hex.includes('gradient') ? item.hex : '#94a3b8');
+        const secondary = item.blade ? rgb(item.blade) : (item.grip ? rgb(item.grip) : primary);
+        const card = document.createElement('button');
+        card.className = 'cust-card' + (active ? ' active' : '');
+        const bgStyle = item.id === 'default'
+          ? 'repeating-linear-gradient(45deg,#334155,#334155 6px,#475569 6px,#475569 12px)'
+          : (item.hex && item.hex.includes('gradient') ? item.hex : `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`);
+        card.innerHTML = `
+          <span class="cust-swatch" style="background:${bgStyle}; box-shadow:0 0 12px ${primary}66"></span>
+          <span class="cust-name">${item.name}</span>
+          <span class="cust-price">${active ? 'ON' : owned ? 'EQUIP' : '🪵 ' + item.cost}</span>
+        `;
+        card.addEventListener('click', () => {
+          sound.unlock();
+          if (owned) {
+            this.save.custom[cfg.field] = item.id;
+            this._persist();
+            sound.playClick();
+            this._spawnBladeSparks(0, 1.8, -3.2, 8);
+            this._renderCustomize(this.customTab);
+          } else if (this.save.bank >= item.cost) {
+            this.save.bank -= item.cost;
+            if (!this.save.ownedCustom[cfg.ownedKey].includes(item.id)) {
+              this.save.ownedCustom[cfg.ownedKey].push(item.id);
+            }
+            this.save.custom[cfg.field] = item.id;
+            this._persist();
+            this._updateHUD();
+            sound.playFinishCross();
+            this._spawnBladeSparks(0, 1.8, -3.2, 22);
+            this._renderCustomize(this.customTab);
+          } else {
+            sound.playFail();
+            this._shake(card);
+          }
+        });
+        grid.appendChild(card);
+      });
     }
 
     goToMenu() {
@@ -411,6 +649,7 @@
       this.ui.failModal.classList.add('hidden');
       this.ui.winModal.classList.add('hidden');
       this.ui.mapScreen.classList.add('hidden');
+      if (this.ui.customizePanel) this.ui.customizePanel.classList.add('hidden');
       this.ui.titleScreen.classList.remove('hidden');
       this.ui.menuBtn.classList.add('hidden');
       this._updateHUD();
@@ -644,6 +883,18 @@
 
       this.ui.skinsBtn.addEventListener('click', openShop);
       this.ui.titleShopBtn.addEventListener('click', openShop);
+      if (this.ui.customizeBtn) this.ui.customizeBtn.addEventListener('click', () => this.openCustomize());
+      if (this.ui.titleCustomizeBtn) this.ui.titleCustomizeBtn.addEventListener('click', () => this.openCustomize());
+      if (this.ui.customizeClose) this.ui.customizeClose.addEventListener('click', () => { sound.playClick(); this.closeCustomize(); });
+      if (this.ui.customizeTabs) {
+        this.ui.customizeTabs.querySelectorAll('.cust-tab').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            sound.unlock();
+            sound.playClick();
+            this._renderCustomize(btn.dataset.tab);
+          });
+        });
+      }
       this.ui.upgradesBtn.addEventListener('click', openUpgrades);
       this.ui.titleUpgradesBtn.addEventListener('click', openUpgrades);
 
@@ -705,22 +956,43 @@
         });
       });
 
-      // Allow aiming right away from 'ready' OR interrupting a 'sliding' glide for silky chaining!
+      // Allow aiming right away from 'ready' OR entering crisp bullet-time while 'sliding';
+      // while FLYING, tapping slams straight down with a shockwave, or dragging steers air-drift!
       this.canvas.addEventListener('pointerdown', (e) => {
         if (this.paused) return;
         if (this.state === 'rambo' && window.RamboMode) { window.RamboMode.pointerDown(this, e); return; }
-        if (this.state !== 'ready' && this.state !== 'sliding') return;
+        if (this.state === 'customize') {
+          this.customDragging = true;
+          this.customPointerId = e.pointerId;
+          this.customDragX = e.clientX;
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
+        }
         if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
         sound.unlock();
+        if (this.state === 'flying') {
+          this.canvas.setPointerCapture(e.pointerId);
+          this.aim.airPointerId = e.pointerId;
+          this.aim.airStartX = e.clientX;
+          this.aim.airSlamPending = true;
+          this.aim.airDownAt = performance.now();
+          return;
+        }
+        if (this.state !== 'ready' && this.state !== 'sliding') return;
+        const wasSliding = this.state === 'sliding';
         this.canvas.setPointerCapture(e.pointerId);
         this.aim.active = true;
+        this.aim.fromSlide = wasSliding;
         this.aim.pointerId = e.pointerId;
         this.aim.startPxX = e.clientX;
         this.aim.startPxY = e.clientY;
         this.aim.dx = 0;
         this.aim.range = 13.5;
-        this.saw.slideVx = 0;
-        this.saw.slideVz = 0;
+        this.aim.charge = 0;
+        this.aim.holdTime = 0;
+        this.aim.power = false;
+        this.aim.moved = false;
+        this.aim.snapBeep = false;
         this.state = 'aiming';
         this.ui.hint.classList.add('hidden');
         this._impulseSquash(1.16, 0.82, 1.16);
@@ -729,20 +1001,61 @@
 
       this.canvas.addEventListener('pointermove', (e) => {
         if (this.state === 'rambo' && window.RamboMode) { window.RamboMode.pointerMove(this, e); return; }
+        if (this.state === 'customize' && this.customDragging && e.pointerId === this.customPointerId) {
+          const dx = e.clientX - this.customDragX;
+          this.customYaw += dx * 0.014;
+          this.customDragX = e.clientX;
+          return;
+        }
+        if (this.state === 'flying' && this.aim.airPointerId === e.pointerId) {
+          const w = Math.max(320, this.canvas.clientWidth);
+          const dxPx = e.clientX - this.aim.airStartX;
+          if (Math.abs(dxPx) > 10) this.aim.airSlamPending = false;
+          this.saw.vx = clamp(this.saw.vx + (dxPx / w) * 32 * 0.08, -11, 11);
+          this.aim.airStartX = e.clientX;
+          return;
+        }
         if (this.state !== 'aiming' || !this.aim.active || e.pointerId !== this.aim.pointerId) return;
         const w = Math.max(320, this.canvas.clientWidth);
         const h = Math.max(320, this.canvas.clientHeight);
-        const deltaX = (e.clientX - this.aim.startPxX) / (w * 0.22);
-        const deltaY = (this.aim.startPxY - e.clientY) / (h * 0.34);
-        this.aim.dx = clamp(deltaX * 3.8, -4.4, 4.4);
-        this.aim.range = clamp(13.5 + deltaY * 7.5, 6.5, this.maxRange());
+        if (Math.hypot(e.clientX - this.aim.startPxX, e.clientY - this.aim.startPxY) > 10) this.aim.moved = true;
+        const deltaX = (e.clientX - this.aim.startPxX) / (w * 0.21);
+        const deltaY = (this.aim.startPxY - e.clientY) / (h * 0.30);
+        this.aim.dx = clamp(deltaX * 4.0, -4.4, 4.4);
+        this.aim.range = clamp(13.5 + deltaY * 8.5, 6.5, this.maxRange());
         this._updateAimTarget();
       });
 
       const releaseAim = (e) => {
         if (this.state === 'rambo' && window.RamboMode) { window.RamboMode.pointerUp(this, e); return; }
+        if (this.state === 'customize') {
+          this.customDragging = false;
+          this.customPointerId = null;
+          return;
+        }
+        if (this.state === 'flying' && this.aim.airPointerId === (e && e.pointerId)) {
+          const heldMs = performance.now() - (this.aim.airDownAt || 0);
+          if (this.aim.airSlamPending && heldMs < 380 && !this.saw.slamming && this.saw.y > 1.15) {
+            this._triggerDiveSlam();
+          }
+          this.aim.airPointerId = null;
+          this.aim.airSlamPending = false;
+          return;
+        }
         if (this.state !== 'aiming' || !this.aim.active) return;
         if (e && e.pointerId !== undefined && e.pointerId !== this.aim.pointerId) return;
+        // Cancel accidental quick mis-taps without wasting fuel!
+        if (!this.aim.moved && this.aim.holdTime < 0.14) {
+          const resumeSlide = this.aim.fromSlide && Math.hypot(this.saw.slideVx, this.saw.slideVz) > 0.6;
+          this.aim.active = false;
+          this.aim.fromSlide = false;
+          this.aim.charge = 0;
+          this.state = resumeSlide ? 'sliding' : 'ready';
+          this._clearAimMarks();
+          this._setReadout();
+          sound.setEngineIntensity(resumeSlide ? 0.72 : 0.28);
+          return;
+        }
         this.aim.active = false;
         this.launchSaw();
       };
@@ -759,7 +1072,7 @@
 
         if (isConfirm) {
           sound.unlock();
-          if (this.state === 'title') { if (!this.ui.mapScreen.classList.contains('hidden')) this.ui.mapPlayBtn.click(); else this.openMap(); }
+          if (this.state === 'title') { if (!this.ui.mapScreen.classList.contains('hidden')) this.ui.mapPlayBtn.click(); else this.startPlay(); }
           else if (this.state === 'ready' || this.state === 'sliding' || this.state === 'aiming') {
             if (performance.now() < this.inputLockUntil) return;
             this._updateAimTarget();
@@ -776,12 +1089,30 @@
           }
         }
         if (e.code === 'Escape') {
-          if (!this.ui.skinsModal.classList.contains('hidden') || !this.ui.upgradesModal.classList.contains('hidden')) {
+          const metaTop = [...document.querySelectorAll('.meta-overlay')].pop();
+          if (metaTop) {
+            const closeBtn = metaTop.querySelector('#rk-close, #wh-close, .btn-ghost');
+            if (closeBtn) closeBtn.click();
+            else metaTop.click();
+          } else if (this.ui.mapScreen && !this.ui.mapScreen.classList.contains('hidden')) {
+            sound.playClick();
+            this.closeMap();
+          } else if (this.state === 'customize') {
+            this.closeCustomize();
+          } else if (!this.ui.skinsModal.classList.contains('hidden') || !this.ui.upgradesModal.classList.contains('hidden')) {
             this._closeOverlays();
           }
         }
         if (e.code === 'KeyQ' && !e.repeat && this.state === 'rambo' && this.rambo && window.RamboMode) {
           window.RamboMode.setWeapon(this);
+        }
+        if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') && !e.repeat && this.state === 'rambo' && this.rambo && window.RamboMode) {
+          window.RamboMode.triggerDash(this);
+        }
+        if (this.state === 'rambo' && this.rambo && window.RamboMode && !e.repeat && /^Digit[1-5]$/.test(e.code)) {
+          const idx = Number(e.code.slice(5)) - 1;
+          const w = window.RamboMode.WEAPONS[idx];
+          if (w && window.RamboMode.weaponUnlocked(this, w.id)) window.RamboMode.setWeapon(this, w.id);
         }
         if (e.code === 'KeyR' && !e.repeat && (this.state === 'ready' || this.state === 'aiming' || this.state === 'sliding' || this.state === 'failed')) {
           this.loadLevel(this.level.levelNum);
@@ -925,6 +1256,8 @@
       this.hitstop = 0;
       this.shakeMag = 0;
       this.acc = 0;
+      this.slowMo = 1.0;
+      this.aim.fromSlide = false;
       clearTimeout(this._comboTimer);
       clearTimeout(this._failTimer);
       clearTimeout(this._aftershockTimer);
@@ -954,10 +1287,15 @@
 
       this.roadTex = {
         meadow: this.tex.roadMeadow,
+        summer: this.tex.roadMeadow,
         autumn: this.tex.roadAutumn,
         snow: this.tex.roadSnow,
+        night: this.tex.roadSnow,
         sunset: this.tex.roadSunset,
-      }[this.level.biomeKey];
+      }[this.level.biomeKey] || this.tex.roadSunset;
+      this.terrainTex = (this.tex.terrain && this.tex.terrain[this.level.biomeKey]) || this.tex.terrain.sunset;
+      this.gemsGot = 0;
+      this.bladeTrail = [];
 
       this.saw.x = 0;
       this.saw.y = 0.72;
@@ -1061,7 +1399,7 @@
       if (this.ui.titleBankVal) this.ui.titleBankVal.textContent = this.save.bank;
       if (this.ui.titleLevelVal) this.ui.titleLevelVal.textContent = lvl;
       if (this.ui.titleBiomeTag) this.ui.titleBiomeTag.textContent = this.level ? `${WORLD_INFO[this.level.biomeKey].icon} ${biomeName}` : biomeName;
-      if (this.ui.titleRamboBtn) this.ui.titleRamboBtn.classList.toggle('hidden', !this.save.ramboUnlocked);
+      if (this.ui.titleRamboBtn) this.ui.titleRamboBtn.classList.remove('hidden');
       if (this.ui.lvlPrevBtn) this.ui.lvlPrevBtn.disabled = this.save.level <= 1;
       if (this.ui.lvlNextBtn) this.ui.lvlNextBtn.disabled = this.save.level >= this.save.maxLevel;
       const canUpg = this._hasAffordableUpgrade();
@@ -1194,8 +1532,8 @@
     _solveBallistics(startX, startY, startZ, targetX, targetZ) {
       const G = this.GRAV;
       const dist = Math.hypot(targetX - startX, targetZ - startZ);
-      // Graceful snappy arc height tuned to sweep right through elevated mid-air logs!
-      const apexY = clamp(2.65 + dist * 0.14, 2.8, 5.2);
+      // Bold, readable sweeping arc vaulted into open sky so you see the full chainsaw flip & swing!
+      const apexY = clamp(2.55 + dist * 0.105, 2.75, 4.35);
       const vyUp = Math.sqrt(Math.max(0.5, 2 * G * Math.max(0.5, apexY - startY)));
       const tUp = vyUp / G;
       const tDown = Math.sqrt(Math.max(0.1, 2 * Math.max(0.5, apexY - this.saw.groundY) / G));
@@ -1209,23 +1547,60 @@
       };
     }
 
+    _triggerDiveSlam() {
+      this.saw.slamming = true;
+      this.saw.vx *= 0.25;
+      this.saw.vz *= 0.25;
+      this.saw.vy = -26;
+      this.saw.angVelX = -16;
+      this.punch.fov += 3.5;
+      this.shakeMag = Math.max(this.shakeMag, 0.22);
+      sound.playLaunch(0.95);
+      this._spawnBladeSparks(this.saw.x, this.saw.y, this.saw.z, 14);
+      this._spawnPopup(this.saw.x, this.saw.y + 1.1, this.saw.z, 'SLAM!', 'gold');
+    }
+
     _updateAimTarget() {
       const maxX = 3.85;
-      const tx = clamp(this.saw.x + this.aim.dx, -maxX, maxX);
+      let tx = clamp(this.saw.x + this.aim.dx, -maxX, maxX);
       const tz = Math.max(this.level.finishZ - 2.0, this.saw.z - this.aim.range);
+
+      // Soft aim-assist magnetism toward nearby high-value clusters / barrels / gems
+      let bestSnap = null, bestD = 0.68;
+      for (const l of this.level.logs) {
+        if (l.sliced || l.iron || l.z > this.saw.z - 2 || l.z < tz - 1.5) continue;
+        const d = Math.abs(l.x - tx);
+        if (d < bestD && (l.barrel || l.golden || l.maxHp >= 2)) {
+          bestD = d; bestSnap = l.x;
+        }
+      }
+      if (bestSnap !== null) {
+        tx = lerp(tx, clamp(bestSnap, -maxX, maxX), 0.45);
+        if (!this.aim.snapBeep) {
+          this.aim.snapBeep = true;
+          if (this.state === 'aiming' && sound.playClick) sound.playClick();
+        }
+      } else {
+        this.aim.snapBeep = false;
+      }
+
       this.aim.targetX = tx;
       this.aim.targetZ = tz;
 
       const ball = this._solveBallistics(this.saw.x, this.saw.y, this.saw.z, tx, tz);
       this.aim.ball = ball;
 
-      // Walk the exact flight path, predicting where moving logs will be at each instant.
+      // Predict shot damage from Blade Power upgrade + Power Slash + Fever bonus!
+      const isPower = !!this.aim.power;
+      const feverDmg = this.chain >= 6 ? 1 : 0;
+      const predDmg = this.powerDmg() + (isPower ? 1 : 0) + feverDmg;
+
       const logs = this.level.logs;
       const tmp = this._tmpPos;
       const tmpN = {};
       const targets = new Set();
       const barrelTimes = new Map();
-      let hitIron = false, hitStump = false;
+      let hitIron = false, hitStump = false, willCrackOnly = false;
       for (const l of logs) { l.highlight = 0; l.warn = 0; }
       const steps = 44;
       for (let i = 1; i <= steps; i++) {
@@ -1241,6 +1616,7 @@
           else {
             log.highlight = 1;
             targets.add(log);
+            if ((log.hp || 1) > predDmg) willCrackOnly = true;
             if (log.barrel && !barrelTimes.has(log)) barrelTimes.set(log, { t, x: tmp.x, y: tmp.y, z: tmp.z });
           }
         }
@@ -1249,12 +1625,11 @@
           if (d < st.radius * 0.90 && py < st.height + 0.45) hitStump = true;
         }
       }
-      // A barrel in the path also takes its neighbours with it (evaluated at predicted impact time)
       for (const [, bp] of barrelTimes) {
         for (const o of logs) {
           if (o.sliced || o.iron || o.barrel || targets.has(o)) continue;
           this._logPos(o, this.time + bp.t, tmpN);
-          if (Math.hypot(tmpN.x - bp.x, tmpN.z - bp.z) < 3.6 && Math.abs(tmpN.y - bp.y) < 1.8) { o.highlight = 1; targets.add(o); }
+          if (Math.hypot(tmpN.x - bp.x, tmpN.z - bp.z) < 3.8 && Math.abs(tmpN.y - bp.y) < 1.9) { o.highlight = 1; targets.add(o); }
         }
       }
       const fall = this._gapAt(tx, tz);
@@ -1262,13 +1637,13 @@
       this.aim.count = targets.size;
 
       const n = targets.size;
-      this.aim.tone = (this.aim.danger || n === 0) ? 'red' : n >= 3 ? 'gold' : 'green';
+      this.aim.tone = this.aim.danger ? 'red' : n === 0 ? 'red' : isPower ? 'gold' : willCrackOnly ? 'cyan' : n >= 3 ? 'gold' : 'green';
       this.aim.cost = this.leapCost(this.aim.range);
-      this._setReadout(this.aim.danger ? '⚠' : n === 0 ? '✕' : `×${n}`, this.aim.tone);
-      // Chainsaw revs as you pull back
+      const label = this.aim.danger ? 'DANGER' : n === 0 ? 'MISS' : isPower ? `PWR ×${n}` : willCrackOnly ? `CHIP ×${n}` : `×${n}`;
+      this._setReadout(label, this.aim.tone);
       if (this.state === 'aiming') {
         const frac = clamp((this.aim.range - 6.5) / (this.maxRange() - 6.5), 0, 1);
-        sound.setEngineIntensity(0.32 + frac * 0.75);
+        sound.setEngineIntensity(0.32 + Math.max(frac, this.aim.charge || 0) * 0.78);
       }
     }
 
@@ -1285,27 +1660,37 @@
       this.saw.slideVz = 0;
       this.saw.flightT = 0;
       this.saw.flightDur = Math.max(0.32, b.totalT);
-      this.saw.launchFromStand = this.standU > 0.35;
-      this.saw.launchRx = lerp(-0.04, -Math.PI / 2, this.standU);
+      this.saw.launchFromStand = this.standU > 0.45;
+      this.saw.launchRx = lerp(0.04, -Math.PI / 2, this.standU);
       this.saw.launchRy = this.saw.ry;
       this.saw.landYaw = Math.atan2(-b.vx, -b.vz) * 0.26;
-      // Single clean forward flip ending exactly level at -2*PI (no corkscrew, no landing snap!)
       this.saw.targetFlipRx = -Math.PI * 2;
       this.saw.angVelX = 0;
-      this.saw.bouncesLeft = 1;
+      this.saw.bouncesLeft = 0;
+      this.saw.slamming = false;
+      this.saw.powerSlash = !!this.aim.power;
+      this.slowMo = 1.0;
       this.leapCombo = 0;
       for (const st of this.level.stumps) { st.minD = 99; st.passed = false; }
       this.chainTimer = Math.max(this.chainTimer, this.chainWindow());
       this.state = 'flying';
       this.aim.active = false;
+      this.aim.fromSlide = false;
+      this.aim.charge = 0;
+      this.aim.power = false;
       this.ui.hint.classList.add('hidden');
       this._clearAimMarks();
       this._setReadout();
-      this._impulseSquash(0.80, 1.30, 0.84);
-      sound.playLaunch(clamp(this.aim.range / 18, 0.25, 1));
-      sound.setEngineIntensity(1.05);
-      this._spawnDustBurst(this.saw.x, 0.16, this.saw.z, 9, [0.92, 0.82, 0.68]);
-      this._spawnPopup(this.saw.x, this.saw.y + 2.3, this.saw.z, `-${Math.round(cost)} ⛽`, 'fuel');
+      this._impulseSquash(this.saw.powerSlash ? 0.72 : 0.80, this.saw.powerSlash ? 1.42 : 1.30, 0.84);
+      sound.playLaunch(this.saw.powerSlash ? 1.0 : clamp(this.aim.range / 18, 0.25, 1));
+      sound.setEngineIntensity(this.saw.powerSlash ? 1.25 : 1.05);
+      this._spawnDustBurst(this.saw.x, 0.16, this.saw.z, this.saw.powerSlash ? 16 : 9, this.saw.powerSlash ? [1.0, 0.86, 0.32] : [0.92, 0.82, 0.68]);
+      if (this.saw.powerSlash) {
+        this._spawnBladeSparks(this.saw.x, this.saw.y + 0.3, this.saw.z, 18);
+        this.punch.fov += 3.2;
+        this._showComboBanner('POWER SLASH!', true);
+      }
+      this._spawnPopup(this.saw.x, this.saw.y + 2.3, this.saw.z, `-${Math.round(cost)} FUEL`, 'fuel');
     }
 
     _spawnSmoke(x, y, z, count = 8) {
@@ -1445,8 +1830,64 @@
       this._updateHUD();
     }
 
-    _sliceLog(log) {
+    _collectGem(gm, gy) {
+      gm.collected = true;
+      this.gemsGot = (this.gemsGot || 0) + 1;
+      const bonus = 15 + Math.floor(this.level.levelNum * 1.5);
+      this.save.bank += bonus;
+      this.fuel = Math.min(this.maxFuel(), this.fuel + 10);
+      this.score += 3;
+      this.shakeMag = Math.max(this.shakeMag, 0.16);
+      this.punch.fov += 1.4;
+      sound.playBonusSlice(Math.min(5, this.gemsGot + 2));
+      this._updateHUD();
+      this._bumpScoreBadge();
+      this.rings.push({ x: gm.x, y: gy, z: gm.z, size: 0.9, maxSize: 3.6, life: 0.34, maxLife: 0.34, golden: true });
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * Math.PI * 2, spd = 2 + Math.random() * 5.5;
+        this.particles.push({
+          kind: 'spark', x: gm.x, y: gy, z: gm.z,
+          vx: Math.cos(a) * spd, vy: 1.8 + Math.random() * 4.5, vz: Math.sin(a) * spd,
+          size: 0.32 + Math.random() * 0.28, color: [0.35 + Math.random() * 0.4, 0.95, 1.0],
+          life: 0.48 + Math.random() * 0.3, maxLife: 0.78, grav: 5,
+        });
+      }
+      this._spawnPopup(gm.x, gy + 1.05, gm.z, `💎 +${bonus}`, 'gold');
+    }
+
+    _sliceLog(log, forceDmg = 0) {
       if (log.barrel) { log.sliced = true; this._explodeBarrel(log); return; }
+      // Prevent double-hitting the exact same multi-HP log in the same swing frame
+      if (!forceDmg && this.time - (log.lastHitAt || -10) < 0.14) return;
+      log.lastHitAt = this.time;
+
+      const baseDmg = this.powerDmg() + (this.chain >= 6 ? 1 : 0);
+      const dmg = forceDmg || (this.saw.slamming ? baseDmg + 3 : this.saw.powerSlash ? baseDmg + 2 : baseDmg);
+      log.hp = (log.hp !== undefined ? log.hp : 1) - dmg;
+
+      // Non-lethal hit on multi-HP logs: crack, spark, count toward leapCombo so it NEVER triggers a whiff penalty!
+      if (log.hp > 0) {
+        log.dmgFlash = 1.0;
+        log.shakeT = 1.0;
+        this.leapCombo += 1;
+        this.chain += 1;
+        this.chainTimer = this.chainWindow();
+        this.runMaxChain = Math.max(this.runMaxChain, this.chain);
+        this.score += dmg;
+        this.fuel = Math.min(this.maxFuel(), this.fuel + 6);
+        this._updateHUD();
+        this._bumpScoreBadge();
+        this.hitstop = 0.015;
+        this.shakeMag = Math.max(this.shakeMag, 0.22);
+        this.punch.fov += 1.4;
+        this._spawnWoodChips(log.x, log.y + 0.15, log.z, log.golden, 14);
+        this._spawnBladeSparks(this.saw.x, log.y + 0.2, log.z, 16);
+        sound.playClang && sound.playClang();
+        sound.playSlice(Math.min(6, this.chain), false);
+        this._spawnPopup(log.x, log.y + 1.25, log.z, `CRACK! -${dmg}`, 'fuel');
+        return;
+      }
+
       log.sliced = true;
       this.leapCombo += 1;
       this.logsCut += 1;
@@ -1456,22 +1897,23 @@
       this.chainTimer = this.chainWindow();
       this.save.stats.maxChain = Math.max(this.save.stats.maxChain, this.chain);
       const mult = this._chainMult();
-      const base = log.golden ? 3 : 1;
+      const tierMul = log.tier === 'ironwood' ? 4 : log.tier === 'oak' ? 2 : 1;
+      const base = (log.golden ? 3 : 1) * tierMul;
       const gain = base * mult;
       this.score += gain;
-      this.fuel = Math.min(this.maxFuel(), this.fuel + (log.golden ? 12 : 5));
+      this.fuel = Math.min(this.maxFuel(), this.fuel + (log.golden ? 22 : log.tier === 'ironwood' ? 22 : log.tier === 'oak' ? 16 : 12));
       this._updateHUD();
       this._bumpScoreBadge();
 
       // Impact escalation: the longer the chain, the harder each cut hits.
       const c = Math.min(this.chain, 10);
       this._impulseSquash(1.16, 0.86, 1.16);
-      this.hitstop = Math.min(0.048, (log.golden ? 0.026 : 0.015) + c * 0.003);
-      this.shakeMag = Math.max(this.shakeMag, (log.golden ? 0.30 : 0.19) + c * 0.02);
-      this.punch.z -= 0.30 + c * 0.04;                       // shove forward, into the cut
-      this.punch.x += clamp(log.x - this.saw.x, -1.5, 1.5) * 0.10; // lean toward the log
+      this.hitstop = Math.min(0.055, (log.golden || tierMul > 1 ? 0.032 : 0.016) + c * 0.003);
+      this.shakeMag = Math.max(this.shakeMag, (log.golden || tierMul > 1 ? 0.34 : 0.20) + c * 0.02);
+      this.punch.z -= 0.32 + c * 0.04;
+      this.punch.x += clamp(log.x - this.saw.x, -1.5, 1.5) * 0.10;
       this.punch.y -= 0.10 + c * 0.01;
-      this.punch.fov += 1.2 + c * 0.35;
+      this.punch.fov += 1.4 + c * 0.35;
 
       const halfLen = log.len * 0.49;
       for (const side of [-1, 1]) {
@@ -1597,8 +2039,9 @@
       sound.stopMusic();
 
       // consolation so a failed run never feels like zero (a fraction of a clear, so failing is never the better farm)
-      const cons = Math.round(this.logsCut * 2 * (1 + 0.15 * this.upg('value')) * (this._replay ? 0.6 : 1));
+      const cons = Math.round(this.logsCut * 3 * (1 + 0.20 * this.upg('value')) * (this._replay ? 0.65 : 1));
       if (cons > 0) { this.save.bank += cons; this._updateHUD(); }
+      const failMeta = window.Meta && window.Meta.onRunFail ? window.Meta.onRunFail(this, { logs: this.logsCut, gems: this.gemsGot || 0 }) : null;
       let title = 'LEVEL FAILED';
       let tip = 'Steer around the iron-banded stumps!';
       if (kind === 'stump' && stump) {
@@ -1629,10 +2072,13 @@
       this._failTimer = setTimeout(() => {
         if (this.state !== 'failed') return;
         this.ui.failTitle.textContent = title;
-        this.ui.failTip.textContent = cons > 0 ? `${tip}  (+${cons} logs for the effort)` : tip;
+        let tipTxt = cons > 0 ? `${tip}  (+${cons} logs for the effort)` : tip;
+        if (failMeta && failMeta.note) tipTxt += ` · ${failMeta.note}`;
+        this.ui.failTip.textContent = tipTxt;
         this.ui.failLevel.textContent = this.level.levelNum;
         this.ui.failScore.textContent = this.score;
         this.ui.failModal.classList.remove('hidden');
+        if (window.Meta && window.Meta.renderPostRunBar) window.Meta.renderPostRunBar(this.ui.failModal.querySelector('.modal-card'), failMeta);
       }, kind === 'stump' ? 2700 : 420);
     }
 
@@ -1640,8 +2086,8 @@
       const bs = this.bonusState;
       let e = Math.max(1, bs.bankedBefore + bs.fuelBonus) * tier;
       if (bs.perfect) e = Math.round(e * 1.5);
-      e = Math.round(e * (1 + 0.15 * this.upg('value')));
-      if (this._replay) e = Math.round(e * 0.6);
+      e = Math.round(e * (1 + 0.20 * this.upg('value')));
+      if (this._replay) e = Math.round(e * 0.65);
       return Math.max(1, e);
     }
 
@@ -1670,7 +2116,12 @@
       const lv = this.level.levelNum;
       this.save.levelStars[lv] = Math.max(this.save.levelStars[lv] || 0, stars);
       this.save.maxLevel = Math.max(this.save.maxLevel || 1, lv + 1);
-      const drop = window.Meta ? window.Meta.onLevelComplete(this, { level: lv, logs: this.logsCut, stars, chain: this.runMaxChain, perfect: bs.perfect, tier: this.lastMult }) : null;
+      const drop = window.Meta ? window.Meta.onLevelComplete(this, { level: lv, logs: this.logsCut, stars, chain: this.runMaxChain, perfect: bs.perfect, tier: this.lastMult, gems: this.gemsGot || 0 }) : null;
+      if (drop && drop.streakBonus > 0) {
+        this.lastEarned += drop.streakBonus;
+        this.save.bank += drop.streakBonus;
+        this.save.best = Math.max(this.save.best, this.lastEarned);
+      }
       this._persist();
       this.ui.winLevel.textContent = this.level.levelNum;
       const logsTotal = bs.bankedBefore + bs.fuelBonus;
@@ -1679,12 +2130,16 @@
       this.ui.winTotal.textContent = '+0';
       this.ui.winStars.innerHTML = [0, 1, 2].map(() => '<span class="star pending">★</span>').join('');
       const parts = [`Logs ${bs.bankedBefore}`, `Fuel bonus +${bs.fuelBonus}`];
+      if (this.gemsGot > 0) parts.push(`💎 ${this.gemsGot} Gem${this.gemsGot > 1 ? 's' : ''}`);
       if (bs.perfect) parts.push('PERFECT x1.5');
-      if (this._replay) parts.push('Replay x0.6');
-      if (this.upg('value')) parts.push(`Log Value +${15 * this.upg('value')}%`);
-      if (drop && drop.crate) parts.push(`📦 ${drop.crate.toUpperCase()} CRATE dropped!`);
+      if (this._replay) parts.push('Replay x0.65');
+      if (this.upg('value')) parts.push(`Log Value +${20 * this.upg('value')}%`);
+      if (drop && drop.streak > 1) parts.push(`🔥 Streak x${drop.streak} (+${drop.streakBonus})`);
+      if (drop && drop.crate) parts.push(`📦 ${drop.crate.toUpperCase()} CRATE!`);
+      if (drop && drop.spinEarned) parts.push(`🎡 +1 FREE SPIN!`);
       if (window.RamboMode) { const nw = window.RamboMode.WEAPONS.find((w) => w.lvl === lv + 1); if (nw) parts.push(`🔓 Rambo weapon: ${nw.label}`); }
       this.ui.winExtra.textContent = parts.join(' · ');
+      if (window.Meta && window.Meta.renderPostRunBar) window.Meta.renderPostRunBar(this.ui.winModal.querySelector('.modal-card'), drop);
       if (window.Tutorial) window.Tutorial.onWin();
       const isBest = this.lastEarned > prevBest;
       this.ui.winBest.textContent = '';
@@ -1851,8 +2306,8 @@
 
     _update(dt) {
       if (window.Meta) window.Meta.trailTick(this, dt);
-      // finish gate fades out for the multiplier finale so it never blocks the camera
-      const standTarget = (this.state === 'flying' || this.state === 'sliding' || this.state === 'bonus' || this.state === 'complete' || this.state === 'failed') ? 0 : 1;
+      // Vertical hero pose ONLY on title & customize showcase; horizontal crouching combat stance during gameplay!
+      const standTarget = (this.state === 'title' || this.state === 'customize') ? 1 : 0;
       this.standU = lerp(this.standU, standTarget, 1 - Math.exp(-(standTarget ? 9 : 14) * dt));
       this.gateFade = lerp(this.gateFade, (this.state === 'bonus' || this.state === 'complete') ? 0 : 1, 1 - Math.exp(-6 * dt));
 
@@ -1970,8 +2425,25 @@
         }
       }
 
+      // Fast Power-Slash Rev charge (feels instantly responsive!)
+      if (this.state === 'aiming' && this.aim.active) {
+        this.aim.holdTime = (this.aim.holdTime || 0) + dt / Math.max(0.22, this.slowMo || 1);
+        this.aim.charge = clamp(this.aim.holdTime / 0.24, 0, 1);
+        const nowPower = this.aim.charge >= 0.45;
+        if (nowPower && !this.aim.power) {
+          this.aim.power = true;
+          sound.playBonusSlice && sound.playBonusSlice(2);
+          this._spawnBladeSparks(this.saw.x, this.saw.y + 0.5, this.saw.z, 10);
+        }
+      }
+      // Decay log damage flashes & shakes
+      for (const l of this.level.logs) {
+        if (l.dmgFlash > 0) l.dmgFlash = Math.max(0, l.dmgFlash - dt * 4.5);
+        if (l.shakeT > 0) l.shakeT = Math.max(0, l.shakeT - dt * 4.0);
+      }
+
       // Coiled-spring lean-back while aiming!
-      const targetLean = this.state === 'aiming' ? 0.22 : this.state === 'sliding' ? 0.16 : 0;
+      const targetLean = this.state === 'aiming' ? 0.22 + (this.aim.charge || 0) * 0.18 : this.state === 'sliding' ? 0.16 : 0;
       this.saw.leanBack = lerp(this.saw.leanBack, targetLean, clamp(dt * 12, 0, 1));
 
       // EXACT constant-acceleration projectile integration (matches the aim preview 1:1,
@@ -1997,7 +2469,11 @@
         let dYaw = this.saw.landYaw - this.saw.launchRy;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-        this.saw.ry = this.saw.launchRy + dYaw * easeYaw;
+        // Dynamic 3/4 heroic mid-air swing so the spinning blade & custom chassis read clearly across the whole arc!
+        const arcShow = Math.sin(fp * Math.PI);
+        const swingDir = this.saw.vx >= 0 ? -1 : 1;
+        this.saw.ry = this.saw.launchRy + dYaw * easeYaw + arcShow * 0.48 * swingDir;
+        this.saw.rz = clamp(-this.saw.vx * 0.04, -0.30, 0.30) * arcShow;
         const ft = clamp((fp - flipDelay) / (1 - flipDelay), 0, 1);
         const easeFlip = ft < 0.5 ? 2 * ft * ft : 1 - Math.pow(-2 * ft + 2, 2) / 2;
         this.saw.rx = lerp(this.saw.launchRx, this.saw.targetFlipRx, easeFlip);
@@ -2025,6 +2501,20 @@
           if (log.iron) { if (!log.clanged) this._clang(log); continue; }
           this._sliceLog(log);
         }
+        // Collectible floating crystal gems in flight
+        if (this.level.gems) {
+          for (const gm of this.level.gems) {
+            if (gm.collected) continue;
+            const gy = gm.y + Math.sin(this.time * 3.4 + gm.ph) * 0.16;
+            if (Math.hypot(this.saw.x - gm.x, this.saw.z - gm.z) < 1.65 && Math.abs(this.saw.y - gy) < 1.85) {
+              this._collectGem(gm, gy);
+            }
+          }
+        }
+        // Record richer 3D energy ribbon trail behind the saw blade during flight
+        if (!this.bladeTrail) this.bladeTrail = [];
+        this.bladeTrail.push({ x: this.saw.x, y: this.saw.y, z: this.saw.z + 0.35, life: 0.34, maxLife: 0.34 });
+        if (this.bladeTrail.length > 32) this.bladeTrail.shift();
         for (const st of this.level.stumps) {
           if (Math.hypot(this.saw.x - st.x, this.saw.z - st.z) < st.radius * 0.88 && this.saw.y < st.height + 0.42) {
             this._triggerFail(st, 'stump');
@@ -2040,34 +2530,102 @@
             this._triggerFail(null, 'fall');
             return;
           }
-          if (this.saw.bouncesLeft > 0 && Math.abs(this.saw.vy) > 9.0) {
-            this.saw.bouncesLeft -= 1;
-            this.saw.vy = Math.abs(this.saw.vy) * 0.26;
-            this.saw.vx *= 0.86;
-            this.saw.vz *= 0.86;
-            this._impulseSquash(1.28, 0.72, 1.26);
-            sound.playLand();
-            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 9, [0.88, 0.76, 0.58]);
-            this._spawnBladeSparks(this.saw.x, 0.18, this.saw.z, 8);
-          } else {
+          if (this.saw.slamming) {
+            this.saw.slamming = false;
             this.saw.vy = 0;
-            this.saw.slideVx = this.saw.vx * 0.55;
-            this.saw.slideVz = clamp(this.saw.vz * 0.78, -11.5, -5.2);
+            this.saw.slideVx = 0;
+            this.saw.slideVz = 0;
+            this.saw.rx = -0.04;
+            this._impulseSquash(1.42, 0.58, 1.38);
+            this.shakeMag = Math.max(this.shakeMag, 0.58);
+            this.hitstop = 0.055;
+            this.punch.fov += 4.5;
+            sound.playExplosion && sound.playExplosion();
+            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 22, [1.0, 0.84, 0.38]);
+            this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 24);
+            this.rings.push({ x: this.saw.x, y: 0.28, z: this.saw.z, size: 1.0, maxSize: 7.2, life: 0.42, maxLife: 0.42, golden: true });
+            // Radial Dive-Slam shockwave shreds logs within 3.6m!
+            const slamDmg = this.powerDmg() + 2;
+            for (const log of this.level.logs) {
+              if (log.sliced || log.iron) continue;
+              if (Math.hypot(log.x - this.saw.x, log.z - this.saw.z) < 3.6) this._sliceLog(log, slamDmg);
+            }
+            if (this.saw.z <= this.level.finishZ + 1.2) { this._enterBonus(); }
+            else { this._endLeap(); }
+          } else {
+            // Short, snappy controlled micro-slide on landing (~0.2-0.3s momentum glide)
+            const inVx = this.saw.vx;
+            const inVz = this.saw.vz;
+            const landSpd = Math.hypot(inVx, inVz);
+            this.saw.vy = 0;
+            this.saw.vx = 0;
+            this.saw.vz = 0;
             this.saw.angVelX = 0;
             this.saw.rx = -0.04;
-            this.saw.ry = Math.atan2(-this.saw.slideVx, -this.saw.slideVz) * 0.22;
-            this.state = 'sliding';
-            this._impulseSquash(1.20, 0.80, 1.18);
-            sound.playSlideScrape();
-            sound.setEngineIntensity(0.76);
-            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 8, [0.88, 0.76, 0.58]);
+            this.saw.rz = 0;
+            this.saw.powerSlash = false;
+            this._impulseSquash(1.28, 0.72, 1.26);
+            this.shakeMag = Math.max(this.shakeMag, 0.14);
+            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 12, [0.90, 0.78, 0.58]);
+            this._spawnBladeSparks(this.saw.x, 0.20, this.saw.z, 10);
+
+            // Check boost pads on landing: crisp forward Boost Hop instead of endless sliding!
+            let boosted = false;
+            for (const pad of this.level.pads) {
+              if (pad.cool > 0) continue;
+              if (Math.abs(this.saw.x - pad.x) < 1.35 && Math.abs(this.saw.z - pad.z) < 1.6) {
+                pad.cool = 1.0;
+                this.fuel = Math.min(this.maxFuel(), this.fuel + 18);
+                this.saw.vx = 0;
+                this.saw.vy = 11.8;
+                this.saw.vz = -16.5;
+                this.saw.slideVx = 0;
+                this.saw.slideVz = 0;
+                this.saw.flightT = 0;
+                this.saw.flightDur = 0.62;
+                this.saw.launchFromStand = false;
+                this.saw.launchRx = 0.04;
+                this.saw.launchRy = this.saw.ry;
+                this.saw.targetFlipRx = -Math.PI * 2;
+                this.punch.fov += 3.8;
+                this.boost = 1.2;
+                this.shakeMag = Math.max(this.shakeMag, 0.22);
+                sound.playBoost();
+                this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 26);
+                this._spawnPopup(this.saw.x, 1.6, this.saw.z, 'BOOST HOP! +18 ⛽', 'gold');
+                boosted = true;
+                break;
+              }
+            }
+            if (!boosted) {
+              if (this.saw.z <= this.level.finishZ + 1.2) {
+                this.saw.slideVx = 0;
+                this.saw.slideVz = 0;
+                sound.playLand();
+                this.aim.active = false;
+                this.aim.fromSlide = false;
+                this.slowMo = 1.0;
+                this._enterBonus();
+              } else if (landSpd > 1.5) {
+                this.state = 'sliding';
+                this.saw.slideVx = clamp(inVx * 0.25, -2.5, 2.5);
+                this.saw.slideVz = clamp(inVz * 0.38, -6.2, -2.6);
+                sound.playSlideScrape();
+                sound.setEngineIntensity(0.68);
+              } else {
+                this.saw.slideVx = 0;
+                this.saw.slideVz = 0;
+                sound.playLand();
+                this._endLeap();
+              }
+            }
           }
         }
       }
 
-      // REAL KINETIC-FRICTION POST-LANDING SLIDE!
-      if (this.state === 'sliding') {
-        const muG = 11.2;
+      // SHORT CONTROLLED MICRO-SLIDE ON LANDING (snappy ~0.16s spark skid!)
+      if (this.state === 'sliding' || (this.state === 'aiming' && this.aim.fromSlide)) {
+        const muG = 28.0;
         const spd = Math.hypot(this.saw.slideVx, this.saw.slideVz);
         if (spd > 0.05) {
           const drop = Math.min(spd, muG * dt);
@@ -2105,14 +2663,15 @@
           if (pad.cool > 0) continue;
           if (Math.abs(this.saw.x - pad.x) < 1.15 && Math.abs(this.saw.z - pad.z) < 1.2) {
             pad.cool = 1.0;
-            this.saw.slideVz = Math.min(this.saw.slideVz, -17);
+            this.saw.slideVz = Math.min(this.saw.slideVz, -21);
             this.saw.slideVx *= 0.5;
-            this.punch.fov += 3;
-            this.boost = 1.5;
-            this.shakeMag = Math.max(this.shakeMag, 0.14);
+            this.fuel = Math.min(this.maxFuel(), this.fuel + 18);
+            this.punch.fov += 3.8;
+            this.boost = 1.75;
+            this.shakeMag = Math.max(this.shakeMag, 0.18);
             sound.playBoost();
-            this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 22);
-            this._spawnPopup(this.saw.x, 1.6, this.saw.z, 'BOOST!', 'gold');
+            this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 26);
+            this._spawnPopup(this.saw.x, 1.6, this.saw.z, 'BOOST! +18 ⛽', 'gold');
           }
         }
 
@@ -2123,6 +2682,15 @@
           if (log.iron) { if (!log.clanged) this._clang(log); continue; }
           this._sliceLog(log);
           this.saw.slideVz = Math.min(this.saw.slideVz, -5.2);
+        }
+        if (this.level.gems) {
+          for (const gm of this.level.gems) {
+            if (gm.collected) continue;
+            const gy = gm.y + Math.sin(this.time * 3.4 + gm.ph) * 0.16;
+            if (Math.hypot(this.saw.x - gm.x, this.saw.z - gm.z) < 1.65 && Math.abs(gy - this.saw.y) < 2.2) {
+              this._collectGem(gm, gy);
+            }
+          }
         }
         for (const st of this.level.stumps) {
           if (Math.hypot(this.saw.x - st.x, this.saw.z - st.z) < st.radius * 0.84) {
@@ -2138,8 +2706,13 @@
 
         this._updateHUD();
         if (this.saw.z <= this.level.finishZ + 1.2) {
+          this.aim.active = false;
+          this.aim.fromSlide = false;
+          this.slowMo = 1.0;
           this._enterBonus();
-        } else if (Math.hypot(this.saw.slideVx, this.saw.slideVz) < 0.55) {
+        } else if (this.state === 'sliding' && Math.hypot(this.saw.slideVx, this.saw.slideVz) < 0.7) {
+          this.saw.slideVx = 0;
+          this.saw.slideVz = 0;
           this._endLeap();
         }
       }
@@ -2268,39 +2841,63 @@
         const t = 1 - r.life / r.maxLife;
         r.size = lerp(0.8, r.maxSize, 1 - Math.pow(1 - t, 3));
       }
+      if (this.bladeTrail) {
+        for (let i = this.bladeTrail.length - 1; i >= 0; i--) {
+          this.bladeTrail[i].life -= dt;
+          if (this.bladeTrail[i].life <= 0) this.bladeTrail.splice(i, 1);
+        }
+      }
 
-      // Smoothly plant the saw upright (matching the photo pose) when idle/aiming
+      // Roaring horizontal crouching combat stance pointing straight down the lane!
       if (this.state === 'ready' || this.state === 'aiming') {
-        const poseK = 1 - Math.exp(-9 * dt);
-        const targetStandYaw = Math.PI - 0.26 + (this.state === 'aiming' ? clamp(this.aim.dx * 0.06, -0.25, 0.25) : 0);
-        this.saw.rx = lerp(this.saw.rx, -Math.PI / 2, poseK);
-        let dYaw = targetStandYaw - this.saw.ry;
+        const uiDt = dt / Math.max(0.22, this.slowMo || 1);
+        const poseK = 1 - Math.exp(-12 * uiDt);
+        const targetYaw = Math.atan2(-this.aim.dx, -Math.max(4, this.aim.range)) * 0.45;
+        const targetRx = this.state === 'aiming' ? 0.12 + (this.aim.charge || 0) * 0.16 : 0.04;
+        this.saw.rx = lerp(this.saw.rx, targetRx, poseK);
+        let dYaw = targetYaw - this.saw.ry;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
         this.saw.ry += dYaw * poseK;
       }
 
       // Always decay boost warp FX cleanly so it never freezes over finish/fail/menu screens
-      if (this.state === 'bonus' || this.state === 'complete' || this.state === 'failed' || this.state === 'title') {
+      if (this.state === 'bonus' || this.state === 'complete' || this.state === 'failed' || this.state === 'title' || this.state === 'customize') {
         this.boost = Math.max(0, this.boost - dt * 3.5);
       } else {
         this.boost = Math.max(0, this.boost - dt);
       }
       this._updateWarp(dt);
 
+      // Gentle auto-turntable spin in Customize mode when not actively dragging
+      if (this.state === 'customize' && !this.customDragging) {
+        this.customYaw += dt * 0.36;
+      }
+
       // Cozy hero chase camera
-      if (this.state === 'title') {
-        // Gentle sway centered on the heroic blade-down chainsaw framing the sunlit corridor
-        const pan = Math.sin(this.time * 0.32);
-        this.cam.x = lerp(this.cam.x, pan * 1.65, dt * 2.5);
-        this.cam.y = lerp(this.cam.y, 3.05, dt * 2.5);
-        this.cam.z = lerp(this.cam.z, 4.4, dt * 2.5);
-        this.cam.tx = lerp(this.cam.tx, pan * 0.25, dt * 2.5);
-        this.cam.ty = 1.95;
-        this.cam.tz = -18;
-        this.cam.fov = lerp(this.cam.fov, 54, dt * 2.5);
-        this.saw.sqY = 1 + Math.sin(this.time * 19) * 0.014;   // idle revving shudder
-        this.saw.sqX = 1 - Math.sin(this.time * 19) * 0.01;
+      if (this.state === 'customize') {
+        const k = clamp(dt * 4.5, 0, 1);
+        this.cam.x = lerp(this.cam.x, 0, k);
+        this.cam.y = lerp(this.cam.y, 2.55, k);
+        this.cam.z = lerp(this.cam.z, 2.15, k);
+        this.cam.tx = lerp(this.cam.tx, 0, k);
+        this.cam.ty = lerp(this.cam.ty, 1.15, k);
+        this.cam.tz = lerp(this.cam.tz, -3.2, k);
+        this.cam.fov = lerp(this.cam.fov, 48, k);
+        this.saw.sqY = 1 + Math.sin(this.time * 16) * 0.01;
+        this.saw.sqX = 1 - Math.sin(this.time * 16) * 0.008;
+      } else if (this.state === 'title') {
+        // Clean hero framing showing the full chainsaw above PLAY while framing the sunlit godray corridor!
+        const pan = Math.sin(this.time * 0.42);
+        this.cam.x = lerp(this.cam.x, pan * 0.85, dt * 3);
+        this.cam.y = lerp(this.cam.y, 2.55, dt * 3);
+        this.cam.z = lerp(this.cam.z, 4.3, dt * 3);
+        this.cam.tx = lerp(this.cam.tx, pan * 0.15, dt * 3);
+        this.cam.ty = lerp(this.cam.ty, 1.85, dt * 3);
+        this.cam.tz = -10.5;
+        this.cam.fov = lerp(this.cam.fov, 53, dt * 3);
+        this.saw.sqY = 1 + Math.sin(this.time * 18) * 0.012;
+        this.saw.sqX = 1 - Math.sin(this.time * 18) * 0.008;
       } else if (this.state === 'failed' && this.failKind === 'stump') {
         // victory-lap-in-reverse: orbit the blast site, rising as the smoke clears
         this.failT += dt;
@@ -2326,21 +2923,22 @@
         this.cam.tz = this.level.finishZ - 7.2;
         this.cam.fov = lerp(this.cam.fov, 55, dt * 3);
       } else {
+        const camDt = dt / Math.max(0.22, this.slowMo || 1);
         const pull = this.state === 'aiming' ? clamp((this.aim.range - 6.5) / (this.maxRange() - 6.5), 0, 1) : 0;
         const bo = Math.min(1, this.boost / 0.6);
-        let desiredY = this.state === 'flying' ? 8.0 : this.state === 'sliding' ? 6.8 : 7.1;
-        let desiredFov = this.state === 'flying' ? 60 : this.state === 'sliding' ? 58 : 57;
-        let backZ = 11.6;
-        if (this.state === 'aiming') { desiredY -= 0.9 * pull; desiredFov -= 5 * pull; backZ -= 1.2 * pull; } // lean in as you pull back
+        let desiredY = this.state === 'flying' ? 7.4 : this.state === 'sliding' ? 7.7 : 8.4;
+        let desiredFov = this.state === 'flying' ? 58 : this.state === 'sliding' ? 58 : 57;
+        let backZ = this.state === 'flying' ? 10.6 : 12.0;
+        if (this.state === 'aiming') { desiredY += 0.35 * pull; desiredFov -= 3.5 * pull; backZ -= 0.7 * pull; } // elevated clarity while aiming
         desiredFov += 9 * bo; backZ += 3.2 * bo; desiredY += 0.7 * bo;                                          // boost: widen + trail
         const tilt = this.state === 'aiming' ? this.aim.dx * 0.18 : 0;
-        this.cam.x = lerp(this.cam.x, this.saw.x * 0.32 + tilt, dt * 5.0);
-        this.cam.y = lerp(this.cam.y, desiredY, dt * 5.0);
-        this.cam.z = lerp(this.cam.z, this.saw.z + backZ, dt * 6.5);
-        this.cam.tx = lerp(this.cam.tx, this.saw.x * 0.4 + tilt * 1.6, dt * 6.5);
-        this.cam.ty = 1.3;
-        this.cam.tz = lerp(this.cam.tz, this.saw.z - 19, dt * 6.5);
-        this.cam.fov = lerp(this.cam.fov, desiredFov, dt * 4.5);
+        this.cam.x = lerp(this.cam.x, this.saw.x * 0.32 + tilt, clamp(camDt * 5.0, 0, 1));
+        this.cam.y = lerp(this.cam.y, desiredY, clamp(camDt * 5.0, 0, 1));
+        this.cam.z = lerp(this.cam.z, this.saw.z + backZ, clamp(camDt * 6.5, 0, 1));
+        this.cam.tx = lerp(this.cam.tx, this.saw.x * 0.4 + tilt * 1.6, clamp(camDt * 6.5, 0, 1));
+        this.cam.ty = 1.2;
+        this.cam.tz = lerp(this.cam.tz, this.saw.z - 20, clamp(camDt * 6.5, 0, 1));
+        this.cam.fov = lerp(this.cam.fov, desiredFov, clamp(camDt * 4.5, 0, 1));
       }
     }
 
@@ -2349,7 +2947,7 @@
     }
 
     _drawChainsaw(x, y, z, rx, ry, rz, scale = 1.0, skin) {
-      // Cartoon character saw. Local frame: bar points -Z (forward), +Y up, faces on the +/-X sides.
+      // Pro-grade stylized hero chainsaw. Local frame: bar points -Z (forward), +Y up, faces on +/-X sides.
       const eng = this.engine;
       const g = eng.geo;
       const sg = this.sg;
@@ -2372,220 +2970,340 @@
       };
 
       const vib = this.saw.vibe;
-      const shell = skin.body, trim = skin.trim, pink = skin.handle, gripC = skin.grip, blade = skin.blade;
-      const neon = skin.neon !== undefined ? skin.neon : 0.08;
+      const shell = skin.body, trim = skin.trim, accentH = skin.handle, gripC = skin.grip, blade = skin.blade;
+      const neon = skin.neon !== undefined ? skin.neon : 0.14;
       const glow = skin.glow;
       const em = (k) => [glow[0] * neon * k, glow[1] * neon * k, glow[2] * neon * k];
       const HP = Math.PI / 2;
       const white = [0.97, 0.98, 1.0];
-      const dark = [0.07, 0.07, 0.12];
-      const steel = [0.82, 0.86, 0.92];
-      const toothC = [blade[0] * 0.45 + 0.55, blade[1] * 0.45 + 0.55, blade[2] * 0.45 + 0.55];
-      const gloss = { spec: 0.85, shininess: 60, rim: 0.5, rimColor: [1.0, 0.96, 0.88] };
-      const chrome = { spec: 1.0, shininess: 90, rim: 0.45, rimColor: [1.0, 0.96, 0.9] };
-      const matte = { spec: 0.35, shininess: 20, rim: 0.3 };
+      const dark = [0.09, 0.10, 0.15];
+      const gunmetal = [0.22, 0.25, 0.32];
+      const steel = [0.80, 0.85, 0.93];
+      const brass = [0.94, 0.72, 0.22];
+      const fever = (this.chain >= 6 && this.state !== 'title' && this.state !== 'failed') || !!this.saw.powerSlash;
+      const revving = this.state === 'aiming' ? (this.aim.charge || 0) : 0;
+      const toothGlow = fever ? [1.0, 0.92, 0.32] : revving > 0.55 ? [0.45, 0.98, 1.0] : steel;
+      const gloss = fever
+        ? { spec: 1.0, shininess: 88, rim: 1.0, rimColor: [1.0, 0.78, 0.18] }
+        : { spec: 0.88, shininess: 72, rim: 0.58, rimColor: [0.95, 0.98, 1.0] };
+      const chrome = { spec: 1.0, shininess: 98, rim: 0.55, rimColor: [1.0, 0.98, 0.92] };
+      const metal = { spec: 0.86, shininess: 68, rim: 0.35, rimColor: [0.85, 0.92, 1.0] };
+      const matte = { spec: 0.28, shininess: 18, rim: 0.25 };
 
-      // ---- expression
+      // ---- sculpted armored motor housing ----
+      // Lower gunmetal crankcase skid plate
+      part(sg.skirt, vib, -0.30, 0.02, 1, 1, 1, gunmetal, metal);
+      // Main core chassis shell
+      part(sg.body, vib, 0.04, 0.0, 1, 1, 1, shell, gloss);
+      // Sleek tapered upper wedge cowl
+      part(sg.cowl, vib, 0.44, 0.08, 1, 1, 1, shell, Object.assign({ emissive: em(0.35) }, gloss));
+      part(g.wedge, vib, 0.46, -0.50, 0.72, 0.28, 0.36, trim, gloss);
+      // Racing vent stripes along top cowl
+      for (const dx of [-0.20, 0, 0.20]) {
+        part(sg.dash, vib + dx, 0.62, -0.02, 0.85, 1.0, 1.65, accentH, { spec: 0.75, emissive: em(0.9 + revving * 1.4) });
+      }
+      // Rear fuel cap + oil cap
+      part(sg.cap, vib + 0.24, 0.63, 0.36, 0.95, 1.1, 0.95, brass, chrome);
+      part(g.cylFull, vib - 0.28, 0.22, -0.56, 0.16, 0.12, 0.16, brass, chrome, HP);
+      // Heavy front clutch nose collar & chain-brake shield
+      part(sg.conn, vib, -0.08, -0.62, 1, 1, 1, gunmetal, metal);
+      part(sg.guard, vib, 0.50, -0.58, 1, 1, 1, dark, metal, -0.34);
+      part(g.box, vib, 0.72, -0.65, 0.76, 0.06, 0.08, accentH, { spec: 0.65, emissive: em(1.1) }, -0.34);
+
+      // Twin angled chrome exhaust pipes shooting out the rear-top sides!
+      for (const sd of [-1, 1]) {
+        part(g.cylFull, vib + sd * 0.36, 0.42, 0.60, 0.14, 0.52, 0.14, dark, metal, 0.62, sd * 0.22, 0);
+        part(g.cylFull, vib + sd * 0.40, 0.58, 0.76, 0.16, 0.14, 0.16, steel, chrome, 0.62, sd * 0.22, 0);
+        // Inner hot exhaust glow when revving or fever
+        if (revving > 0.25 || fever) {
+          part(g.sphere, vib + sd * 0.41, 0.62, 0.82, 0.11, 0.11, 0.11, fever ? [1.0, 0.72, 0.15] : [0.35, 0.92, 1.0], { unlit: true });
+        }
+      }
+
+      // Twin menacing steel bucking spikes (felling dogs!) flanking the guide bar root
+      for (const sd of [-1, 1]) {
+        for (let k = 0; k < 2; k++) {
+          part(g.wedge, vib + sd * 0.22, -0.02 - k * 0.22, -0.78, 0.055, 0.16, 0.28, steel, chrome, 0.3 + k * 0.1, 0, 0);
+        }
+      }
+
+      // ---- sleek connected top wrap handle & rear trigger pistol grip (no floating pieces) ----
+      part(sg.arch, vib, 0, 0, 1, 1, 1, accentH, gloss);
+      part(sg.grip1, vib, 0, 0, 1, 1, 1, accentH, gloss);
+      part(sg.grip2, vib, 0, 0, 1, 1, 1, gripC, metal);
+
+      // ---- fierce charismatic side armor plates & glowing optics visor ----
       const st = this.state;
       const failed = st === 'failed';
-      const bt = this.time % 3.4;
-      const blink = bt < 0.13 ? Math.sin((bt / 0.13) * Math.PI) : 0;
-      const eyeSize = failed ? 0.62 : st === 'aiming' ? 1.14 : (st === 'flying' || st === 'bonus') ? 1.06 : 1.0;
-      const open = failed ? 0.1 : Math.max(1 - blink * 0.94, 0.06);
-      const mouthOpen = failed ? 0.55 : (st === 'flying' || st === 'bonus') ? 1.0 : st === 'aiming' ? 0.45 : (st === 'sliding' ? 0.7 : 0);
+      const eyeGlow = failed ? [1.0, 0.22, 0.20] : fever ? [1.0, 0.86, 0.18] : skin.eye;
+      const bt = this.time % 3.8;
+      const blink = bt < 0.11 ? Math.sin((bt / 0.11) * Math.PI) : 0;
+      const open = failed ? 0.28 : Math.max(1 - blink * 0.88, 0.15);
+      const slitTilt = st === 'aiming' ? 0.24 : st === 'flying' ? 0.28 : 0.12;
 
-      // ---- body, clutch cover, top details
-      part(sg.body, vib, 0, 0, 1, 1, 1, shell, gloss);
-      part(sg.conn, vib, -0.14, -0.64, 1, 1, 1, trim, gloss);
-      part(sg.cover, vib, 0.50, 0.12, 1, 1, 1, trim, Object.assign({ emissive: em(0.5) }, gloss));
-      part(sg.cap, vib, 0.62, 0.20, 1, 1, 1, skin.accent, { spec: 0.9, shininess: 70, rim: 0.5, emissive: em(0.4) });
-      for (const dx of [-0.22, 0.22]) part(sg.dash, vib + dx, 0.50, -0.38, 1, 1, 1, pink, { spec: 0.6, emissive: em(0.8) });
-      part(sg.dash, vib, 0.56, -0.20, 1, 1, 1, pink, { spec: 0.6, emissive: em(0.8) });
-
-      // ---- skin-specific silhouette parts (ears, fins, horns, crown...)
-      const gold = [1.0, 0.82, 0.18], bone = [0.96, 0.92, 0.8];
-      // NOTE: standing on its blade, local +z is UP and +y faces the camera; in flight +y is up and +z is the rear.
-      // Parts therefore grow along +z / +y / +-x so they read in both poses.
-      const T = this.time, flap = Math.sin(T * 6) * 0.22;
-      const mat = (c, k = 0.5) => ({ spec: k, shininess: 40, rim: 0.3 });
-      const sty = skin.style;
-      // face overlays on both sides (brows, shades, pupils, visor)
       for (const sd of [-1, 1]) {
-        const fx = vib + sd * 0.66, ey = 0.15, ez = -0.27;
-        if (sty === 'dragon' || sty === 'shark' || sty === 'demon' || sty === 'punk')
-          part(g.box, fx, ey + 0.30 * eyeSize, ez, 0.05, 0.08, 0.56, trim, matte, 0, 0, 0, ), part(g.box, fx + sd * 0.005, ey + 0.34 * eyeSize, ez - sd * 0 + 0.0, 0.045, 0.07, 0.5, dark, matte, -0.38 * sd, 0, 0);
-        if (sty === 'cat' && open > 0.3) part(g.box, fx + sd * 0.03, ey, ez - 0.03, 0.03, 0.34 * eyeSize * open, 0.07, dark, { spec: 0.1 });
-        if (sty === 'cat') for (let k = -1; k <= 1; k++) part(g.box, vib + sd * 0.80, -0.30 + k * 0.07, ez - 0.30, 0.55, 0.012, 0.012, dark, { spec: 0 }, 0, 0, sd * k * 0.12), part(g.sphere, vib + sd * 0.62, 0.02, ez - 0.30, 0.05, 0.18, 0.22, [1.0, 0.55, 0.65], { spec: 0.1 });
-        if (sty === 'punk' || sty === 'bot_shades') { part(g.box, fx + sd * 0.02, ey, ez, 0.06, 0.42, 0.66, [0.02, 0.02, 0.05], { spec: 1.0, shininess: 100 }); part(g.box, fx + sd * 0.06, ey + 0.1, ez - 0.14, 0.02, 0.07, 0.24, white, { unlit: true }, 0, 0, 0.5); }
-        if (sty === 'robot') { part(g.box, fx + sd * 0.03, ey, ez, 0.05, 0.14, 0.70, [1.0, 0.15, 0.1], { unlit: true }); part(g.box, fx, ey, ez, 0.07, 0.30, 0.78, dark, { spec: 0.9 }); part(g.box, fx + sd * 0.04, ey, ez, 0.05, 0.12, 0.68, [1.0, 0.25 + 0.2 * Math.sin(T * 5), 0.1], { unlit: true }); }
-        if (sty === 'halo' || sty === 'bear') part(g.sphere, vib + sd * 0.62, 0.02, ez - 0.30, 0.05, 0.18, 0.22, [1.0, 0.6, 0.65], { spec: 0.1 });
+        // Side intake armor + recoil vent slats
+        part(sg.panel, vib + sd * 0.48, -0.01, 0.22, 1, 1, 1, trim, gloss);
+        for (const vy of [0.16, 0.02, -0.12]) {
+          part(sg.slot, vib + sd * 0.54, vy, 0.22, 1, 1, 1, dark, matte);
+        }
+        // Hex bolts on corners
+        for (const rz2 of [-0.04, 0.48]) {
+          for (const ry2 of [0.22, -0.24]) {
+            part(g.sphere, vib + sd * 0.545, ry2, rz2, 0.06, 0.06, 0.06, steel, chrome);
+          }
+        }
+        // Front recessed dark visor bezel + fierce glowing angular optic eye!
+        part(sg.plate, vib + sd * 0.47, 0.06, -0.32, 1, 1, 1, dark, metal);
+        // Subtle metallic brow ridge
+        part(g.box, vib + sd * 0.525, 0.22, -0.32, 0.05, 0.08, 0.44, gunmetal, metal, sd * -slitTilt);
+        // Glowing fierce eye lens (clean angled futuristic optic)
+        part(g.box, vib + sd * 0.515, 0.08, -0.33, 0.05, 0.16 * open, 0.34, eyeGlow, { unlit: true }, sd * -slitTilt);
+        // Sharp white glint core
+        if (open > 0.35) {
+          part(g.box, vib + sd * 0.542, 0.10, -0.40, 0.025, 0.055 * open, 0.10, white, { unlit: true }, sd * -slitTilt);
+        }
+        // Subtle lower cheek vent accent stripe
+        part(g.box, vib + sd * 0.505, -0.15, -0.32, 0.04, 0.055, 0.36, accentH, { spec: 0.6, emissive: em(1.1) });
       }
+
+      // ---- skin-specific premium 3D silhouette attachments (all flush-mounted to the chassis!) ----
+      const gold = [1.0, 0.82, 0.18], bone = [0.96, 0.92, 0.82];
+      const T = this.time;
+      const pulse = 0.72 + Math.sin(T * 5.2) * 0.28;
+      const sty = skin.style;
       switch (sty) {
+        case 'viper': {
+          const acid = [0.36, 1.0, 0.18], acidHi = [0.80, 1.0, 0.12], fangCol = [0.96, 0.98, 0.90];
+          const flick = Math.sin(T * 7.5) > 0.55 ? 1 : 0.15;
+          // Flared cobra hood armor plates wrapped flush around cowl shoulders
+          for (const sd of [-1, 1]) {
+            part(g.wedge, vib + sd * 0.44, 0.34, -0.10, 0.28, 0.54, 0.72, shell, gloss, -0.12, sd * 0.32, sd * -0.42);
+            part(g.box, vib + sd * 0.54, 0.30, -0.14, 0.06, 0.28, 0.44, acid, { unlit: true }, -0.12, sd * 0.32, sd * -0.42);
+            // Glowing yellow-acid slit accent along hood rim
+            part(g.box, vib + sd * 0.60, 0.42, -0.18, 0.04, 0.06, 0.50, acidHi, { unlit: true }, -0.12, sd * 0.32, sd * -0.42);
+            // Curved ivory front venom fangs shooting forward off nose collar
+            part(g.wedge, vib + sd * 0.24, -0.10, -0.80, 0.09, 0.32, 0.30, fangCol, chrome, 0.32, sd * 0.08, sd * -0.10);
+            // Dripping toxic green venom tips on fangs
+            part(g.sphere, vib + sd * 0.25, -0.26, -0.95, 0.085, 0.12 * (0.85 + 0.35 * pulse), 0.085, acid, { unlit: true });
+            // Twin pressurized venom canister tanks bolted flush on upper rear flanks
+            part(g.cylFull, vib + sd * 0.46, 0.34, 0.34, 0.20, 0.52, 0.20, dark, metal, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.46, 0.34, 0.34, 0.15, 0.36, 0.15, acid, { unlit: true, emissive: [0.3, 1.0 * pulse, 0.1] }, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.46, 0.27, 0.56, 0.22, 0.07, 0.22, steel, chrome, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.46, 0.41, 0.12, 0.22, 0.07, 0.22, steel, chrome, 1.32, 0, 0);
+            // Glowing toxic energy rails hugging guide bar edges
+            part(g.box, 0, -0.10 + sd * 0.265, -1.50, 0.175, 0.04, 1.66, acid, { unlit: true });
+          }
+          // Sharp glowing acid-lime viper dorsal spines down the back
+          for (let i = 0; i < 6; i++) {
+            const h = 0.28 - i * 0.025;
+            part(g.wedge, vib, 0.62 + h * 0.32, -0.34 + i * 0.18, 0.095, h, 0.16, i % 2 === 0 ? acid : acidHi, { unlit: true }, 0.38);
+          }
+          // Darting forked crimson serpent tongue flicking from beneath nose collar
+          part(g.box, vib, -0.28, -0.68 - flick * 0.26, 0.045, 0.025, 0.38 * flick + 0.10, [1.0, 0.10, 0.28], { unlit: true }, 0.12);
+          part(g.box, vib - 0.045, -0.30, -0.84 - flick * 0.34, 0.03, 0.025, 0.14, [1.0, 0.10, 0.28], { unlit: true }, 0.12, 0.42);
+          part(g.box, vib + 0.045, -0.30, -0.84 - flick * 0.34, 0.03, 0.025, 0.14, [1.0, 0.10, 0.28], { unlit: true }, 0.12, -0.42);
+          break;
+        }
         case 'cat':
           for (const sd of [-1, 1]) {
-            part(g.box, vib + sd * 0.36, 0.14, 0.86, 0.38, 0.16, 0.36, shell, gloss, 0, sd * 0.12, 0);
-            part(g.box, vib + sd * 0.40, 0.14, 1.14, 0.26, 0.15, 0.30, shell, gloss, 0, sd * 0.28, 0);
-            part(g.box, vib + sd * 0.45, 0.14, 1.36, 0.13, 0.13, 0.20, shell, gloss, 0, sd * 0.4, 0);
-            part(g.box, vib + sd * 0.38, 0.24, 0.98, 0.20, 0.06, 0.52, [1.0, 0.78, 0.86], { spec: 0.2 }, 0, sd * 0.2, 0);
+            part(g.wedge, vib + sd * 0.28, 0.62, 0.04, 0.20, 0.38, 0.28, shell, gloss, 0, sd * 0.18, sd * -0.14);
+            part(g.wedge, vib + sd * 0.28, 0.61, -0.02, 0.11, 0.24, 0.16, [1.0, 0.66, 0.80], matte, 0, sd * 0.18, sd * -0.14);
+            // Cute whisker bars attached directly to front cheek bezels
+            for (const wy of [0.02, -0.08]) {
+              part(g.box, vib + sd * 0.56, wy, -0.42, 0.18, 0.025, 0.025, white, { unlit: true }, 0, sd * 0.18, sd * (wy > 0 ? -0.12 : 0.12));
+            }
           }
-          // swishing tail off the back
-          for (let i = 0; i < 7; i++) part(g.sphere, vib + Math.sin(T * 4 + i * 0.7) * 0.10 * i * 0.35 + 0.0, -0.55 - i * 0.02, 0.35 + i * 0.16, 0.20 - i * 0.012, 0.20 - i * 0.012, 0.20 - i * 0.012, i > 4 ? white : shell, gloss);
-          part(g.sphere, vib, 0.20, -0.58, 0.14, 0.12, 0.10, [1.0, 0.55, 0.65], { spec: 0.4 });  // nose
+          // Golden collar bell charm centered on front nose
+          part(g.sphere, vib, -0.22, -0.62, 0.16, 0.16, 0.14, gold, chrome);
+          // Smooth animated curved tail rooted directly in rear body
+          for (let i = 0; i < 6; i++) {
+            const tx = Math.sin(T * 4.5 + i * 0.65) * 0.06 * i;
+            part(g.sphere, vib + tx, -0.24 + i * 0.05, 0.58 + i * 0.13, 0.15 - i * 0.012, 0.15 - i * 0.012, 0.15 - i * 0.012, i > 3 ? white : shell, gloss);
+          }
           break;
         case 'bear':
           for (const sd of [-1, 1]) {
-            part(g.sphere, vib + sd * 0.44, 0.06, 0.88, 0.48, 0.34, 0.48, shell, gloss);
-            part(g.sphere, vib + sd * 0.44, 0.22, 0.88, 0.28, 0.10, 0.28, trim, matte);
+            part(g.sphere, vib + sd * 0.32, 0.64, 0.04, 0.28, 0.28, 0.16, shell, gloss);
+            part(g.sphere, vib + sd * 0.32, 0.64, -0.03, 0.15, 0.15, 0.09, [0.46, 0.26, 0.14], matte);
+            // Brass-riveted lumberjack side armor straps
+            part(g.box, vib + sd * 0.49, 0.02, 0.02, 0.05, 0.68, 0.14, brass, chrome);
+            part(g.sphere, vib + sd * 0.53, 0.24, 0.02, 0.055, 0.055, 0.055, steel, chrome);
+            part(g.sphere, vib + sd * 0.53, -0.20, 0.02, 0.055, 0.055, 0.055, steel, chrome);
           }
-          part(g.sphere, vib, 0.30, -0.60, 0.40, 0.26, 0.28, [1.0, 0.86, 0.62], gloss);          // snout
-          part(g.sphere, vib, 0.40, -0.52, 0.14, 0.10, 0.10, dark, { spec: 0.8 });
-          part(g.box, vib, 0.62, 0.40, 0.8, 0.08, 0.22, [0.85, 0.15, 0.2], gloss);               // scarf
+          // Crimson lumberjack scarf wrapped snugly around front collar
+          part(g.box, vib, 0.22, -0.58, 0.96, 0.14, 0.16, [0.88, 0.14, 0.14], matte);
+          part(g.wedge, vib + 0.36, -0.02, -0.58, 0.18, 0.36, 0.10, [0.88, 0.14, 0.14], matte, -0.15, 0, -0.25);
+          // Stubby bear tail
+          part(g.sphere, vib, -0.22, 0.62, 0.22, 0.22, 0.20, trim, matte);
           break;
         case 'shark':
-          part(g.box, vib, 0.90, 0.22, 0.10, 0.95, 0.80, shell, gloss, 0.55);                    // big dorsal fin
-          part(g.box, vib, 1.28, 0.58, 0.08, 0.40, 0.40, trim, gloss, 0.55);
+        case 'goldshark': {
+          const isGold = sty === 'goldshark';
+          const finMat = isGold ? chrome : gloss;
+          const finTrim = isGold ? [1.0, 0.22, 0.14] : trim;
+          // Massive swept dorsal shark fin rooted firmly into cowl spine
+          part(g.wedge, vib, 0.72, 0.08, 0.11, 0.68, 0.64, shell, finMat, 0.24);
+          if (isGold) part(g.wedge, vib, 0.72, 0.22, 0.06, 0.52, 0.18, [1.0, 0.92, 0.35], { unlit: true }, 0.28);
           for (const sd of [-1, 1]) {
-            part(g.box, vib + sd * 0.92, 0.0, 0.0, 0.80, 0.08, 0.50, trim, gloss, 0, 0, sd * -0.3);   // pectoral fins
-            part(g.box, vib + sd * 0.40, 0.0, 1.05, 0.55, 0.08, 0.42, trim, gloss, 0, sd * 0.7, 0);   // tail flukes
+            // Pectoral fins seated flush INTO the lower side hull (no floating gap)
+            part(g.wedge, vib + sd * 0.56, -0.14, 0.08, 0.42, 0.09, 0.46, finTrim, finMat, 0, sd * -0.36, sd * -0.22);
+            // 3 sculpted recessed shark gill slits per flank
+            for (let k = 0; k < 3; k++) {
+              part(g.box, vib + sd * 0.49, 0.04, -0.10 + k * 0.12, 0.05, 0.28, 0.045, isGold ? [0.42, 0.06, 0.04] : dark, matte, 0.16);
+            }
+            // Serrated triangular jaw teeth along front lower nose
+            for (let k = 0; k < 3; k++) {
+              part(g.wedge, vib + sd * 0.26, -0.18, -0.66 - k * 0.12, 0.07, 0.16, 0.09, white, chrome, -0.2);
+            }
           }
-          for (let i = 0; i < 7; i++) for (const sd of [-1, 1]) part(g.box, vib + sd * 0.19, -0.14, -0.80 - i * 0.2, 0.08, 0.08, 0.14, white, { spec: 0.6 });
-          break;
-        case 'dragon': case 'demon': {
-          const wc = sty === 'demon' ? [0.22, 0.04, 0.04] : pink;
-          for (const sd of [-1, 1]) {
-            // horns: 3 curving segments
-            part(g.box, vib + sd * 0.32, 0.15, 0.95, 0.15, 0.15, 0.55, bone, { spec: 0.5, shininess: 40, rim: 0.3 }, 0, sd * 0.25, 0);
-            part(g.box, vib + sd * 0.52, 0.15, 1.30, 0.12, 0.12, 0.50, bone, { spec: 0.5 }, 0, sd * 0.6, 0);
-            part(g.box, vib + sd * 0.80, 0.15, 1.58, 0.09, 0.09, 0.38, bone, { spec: 0.5 }, 0, sd * 1.0, 0);
-            // wings (flapping)
-            part(g.box, vib + sd * 1.05, 0.30, 0.30, 1.1, 0.04, 0.95, wc, { spec: 0.3, emissive: em(0.8) }, 0, 0, sd * (-0.25 + flap));
-            part(g.box, vib + sd * 0.78, 0.32, 0.30, 0.70, 0.07, 0.09, bone, { spec: 0.4 }, 0, 0, sd * (-0.25 + flap));
-            part(g.box, vib + sd * 1.28, 0.32, 0.65, 0.12, 0.07, 0.42, bone, { spec: 0.4 }, 0, 0, sd * (-0.25 + flap));
-          }
-          for (let i = 0; i < 6; i++) part(g.box, vib, 0.66, -0.55 + i * 0.26, 0.15, 0.20, 0.26 - i * 0.02, sty === 'demon' ? [1.0, 0.55, 0.1] : pink, { spec: 0.5, emissive: em(1.4) }, 0.75);
-          if (sty === 'demon') for (let i = 0; i < 4; i++) part(g.sphere, vib + Math.sin(T * 5 + i * 2) * 0.12, 0.2 + Math.cos(T * 4 + i) * 0.08, 1.1 + i * 0.2 + Math.abs(Math.sin(T * 7 + i)) * 0.12, 0.28 - i * 0.04, 0.28 - i * 0.04, 0.36 - i * 0.04, i < 2 ? [1.0, 0.55, 0.05] : [1.0, 0.85, 0.2], { unlit: true });
+          // Vertical rear tail fluke anchored behind body
+          part(g.wedge, vib, 0.12, 0.72, 0.09, 0.48, 0.36, shell, finMat, -0.28);
+          part(g.wedge, vib, -0.18, 0.70, 0.08, 0.30, 0.28, finTrim, finMat, 0.36);
           break;
         }
-        case 'robot': {
-          part(g.cylFull, vib + 0.36, 0.14, 1.05, 0.06, 0.70, 0.06, steel, chrome, HP);
-          part(g.sphere, vib + 0.36, 0.14, 1.46, 0.20, 0.20, 0.20, [1.0, 0.2, 0.15], { spec: 0.9, emissive: [0.6 + 0.4 * Math.sin(T * 6), 0.1, 0.04] });
-          // spinning gear on the cover
-          part(g.cylFull, vib, 0.72, 0.55, 0.62, 0.10, 0.62, steel, chrome, 0, T * 1.4, 0);
-          for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + T * 1.4; part(g.box, vib + Math.cos(a) * 0.36, 0.72, 0.55 + Math.sin(a) * 0.36, 0.14, 0.11, 0.14, steel, chrome, 0, -a, 0); }
-          part(g.cylFull, vib, 0.80, 0.55, 0.22, 0.12, 0.22, [1.0, 0.5, 0.1], { spec: 0.8, emissive: em(1.0) });
+        case 'dragon':
+        case 'demon': {
+          const molten = [1.0, 0.46, 0.06];
           for (const sd of [-1, 1]) {
-            part(g.cylFull, vib + sd * 0.66, 0.05, 0.40, 0.34, 0.24, 0.34, steel, chrome, 0, 0, HP);
-            part(g.cylFull, vib + sd * 0.80, 0.05, 0.40, 0.18, 0.12, 0.18, [1.0, 0.5, 0.1], { spec: 0.8, emissive: em(1.0) }, 0, 0, HP);
-            part(g.box, vib + sd * 0.60, -0.28, 0.85, 0.12, 0.12, 0.42, steel, chrome);          // shoulder pistons
+            // Thick swept curved horns rooted firmly into cowl brow
+            part(g.wedge, vib + sd * 0.28, 0.62, -0.02, 0.14, 0.38, 0.22, dark, gloss, -0.45, sd * 0.24, sd * -0.28);
+            part(g.wedge, vib + sd * 0.40, 0.80, 0.16, 0.10, 0.28, 0.16, molten, { unlit: true }, -0.68, sd * 0.34, sd * -0.42);
+            // Glowing magma lava core fissures embedded flush in side armor
+            part(g.box, vib + sd * 0.495, 0.04, 0.12, 0.045, 0.34, 0.09, molten, { unlit: true }, 0.45);
+            part(g.box, vib + sd * 0.495, -0.08, 0.30, 0.045, 0.26, 0.08, [1.0, 0.82, 0.18], { unlit: true }, -0.52);
+            // Pulsing molten exhaust jets
+            part(g.sphere, vib + sd * 0.40, 0.62, 0.84, 0.13 * (0.9 + 0.25 * pulse), 0.13 * (0.9 + 0.25 * pulse), 0.20, molten, { unlit: true });
+          }
+          // Jagged blazing lava spine ridge
+          for (let i = 0; i < 6; i++) {
+            part(g.wedge, vib, 0.64, -0.32 + i * 0.18, 0.12, 0.26 + (i % 2) * 0.08, 0.16, i % 2 === 0 ? molten : [1.0, 0.85, 0.18], { unlit: true }, 0.35);
           }
           break;
         }
-        case 'crown':
-          part(g.cylFull, vib, 0.10, 0.80, 0.82, 0.20, 0.82, gold, { spec: 1.0, shininess: 90, rim: 0.5, emissive: [0.35, 0.25, 0.02] }, HP);
-          for (let i = 0; i < 7; i++) {
-            const a = (i / 7) * Math.PI * 2, cx = Math.cos(a) * 0.34, cy = Math.sin(a) * 0.34;
-            part(g.box, vib + cx, 0.10 + cy, 1.08, 0.13, 0.13, 0.42, gold, { spec: 1.0, shininess: 90, emissive: [0.35, 0.25, 0.02] });
-            part(g.sphere, vib + cx, 0.10 + cy, 1.34, 0.16, 0.16, 0.16, i % 2 ? [1.0, 0.3, 0.5] : [0.3, 0.8, 1.0], { spec: 1.0, emissive: [0.5, 0.3, 0.4] });
-          }
-          for (const sd of [-1, 1]) {   // royal cape flaps with ermine trim
-            part(g.box, vib + sd * 0.86, 0.05, 0.25, 0.06, 0.70, 0.85, [0.78, 0.08, 0.16], { spec: 0.2 }, 0, 0, sd * (0.15 + flap * 0.3));
-            part(g.box, vib + sd * 0.88, 0.05, -0.12, 0.08, 0.74, 0.14, white, { spec: 0.1 }, 0, 0, sd * (0.15 + flap * 0.3));
+        case 'robot':
+          // Spinning dorsal turbine core flush on rear cowl
+          part(g.cylFull, vib, 0.63, 0.26, 0.44, 0.10, 0.44, steel, chrome, 0, T * 3.0, 0);
+          part(g.cylFull, vib, 0.69, 0.26, 0.18, 0.08, 0.18, [1.0, 0.42, 0.08], { unlit: true });
+          // Orange cyclops visor strip across front brow
+          part(g.box, vib, 0.46, -0.44, 0.64, 0.12, 0.12, dark, metal);
+          part(g.box, vib, 0.46, -0.49, 0.56, 0.065, 0.05, [1.0, 0.45, 0.10], { unlit: true });
+          // Flush shoulder missile pods + swept cyber antennae
+          for (const sd of [-1, 1]) {
+            part(g.box, vib + sd * 0.48, 0.34, 0.08, 0.24, 0.22, 0.50, gunmetal, metal);
+            part(g.cylFull, vib + sd * 0.48, 0.34, -0.18, 0.12, 0.14, 0.12, [1.0, 0.22, 0.12], { unlit: true }, HP);
+            part(g.cylFull, vib + sd * 0.26, 0.72, 0.42, 0.04, 0.40, 0.04, steel, chrome, -0.35, 0, sd * -0.18);
+            part(g.sphere, vib + sd * 0.30, 0.88, 0.49, 0.065, 0.065, 0.065, [0.24, 0.96, 1.0], { unlit: true });
           }
           break;
+        case 'crown': {
+          // Royal velvet base + ornate golden crown flush on cowl
+          part(g.cylFull, vib, 0.62, 0.04, 0.54, 0.16, 0.54, [0.42, 0.10, 0.68], matte);
+          part(g.cylFull, vib, 0.68, 0.04, 0.60, 0.14, 0.60, gold, chrome);
+          const jewels = [[1.0, 0.16, 0.32], [0.18, 0.68, 1.0], [0.20, 0.96, 0.42]];
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const cx = Math.cos(a) * 0.24, cz = Math.sin(a) * 0.24;
+            part(g.wedge, vib + cx, 0.86, 0.04 + cz, 0.11, 0.22, 0.11, gold, chrome);
+            part(g.sphere, vib + cx, 0.98, 0.04 + cz, 0.06, 0.06, 0.06, gold, chrome);
+            part(g.sphere, vib + Math.cos(a) * 0.30, 0.68, 0.04 + Math.sin(a) * 0.30, 0.075, 0.075, 0.075, jewels[i % 3], { unlit: true });
+          }
+          // Golden laurel side crests flush on hull
+          for (const sd of [-1, 1]) {
+            part(g.box, vib + sd * 0.495, -0.02, -0.02, 0.04, 0.10, 0.68, gold, chrome);
+            part(g.wedge, vib + sd * 0.50, 0.06, 0.36, 0.05, 0.20, 0.24, gold, chrome, -0.35);
+          }
+          break;
+        }
         case 'punk':
-          for (let i = 0; i < 9; i++) {
-            const h = 0.55 - Math.abs(i - 4) * 0.055;
-            part(g.box, vib, 0.64 + h * 0.4, -0.55 + i * 0.26, 0.16, h, 0.20, [[1.0, 0.1, 0.6], [0.2, 1.0, 0.5], [0.3, 0.9, 1.0]][i % 3], { spec: 0.6, emissive: em(2.0) }, 0, 0, 0);
+          for (let i = 0; i < 7; i++) {
+            const h = 0.46 - Math.abs(i - 3) * 0.045;
+            const col = [[1.0, 0.12, 0.58], [0.2, 1.0, 0.5], [0.25, 0.9, 1.0]][i % 3];
+            part(g.wedge, vib, 0.62 + h * 0.32, -0.36 + i * 0.18, 0.11, h, 0.16, col, { unlit: true });
           }
-          for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) part(g.box, vib + sd * 0.6, 0.45, -0.1 + i * 0.3, 0.12, 0.12, 0.12, steel, chrome, 0.7, 0.7, 0);
-          break;
-        case 'ufo':
-          part(g.cylFull, vib, 0.0, 0.15, 2.2, 0.07, 2.2, [0.55, 0.9, 1.0], { spec: 0.9, shininess: 80, emissive: em(2.5) }, HP);
-          part(g.cylFull, vib, 0.0, 0.15, 1.7, 0.12, 1.7, trim, gloss, HP);
-          for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + T * 1.5; part(g.sphere, vib + Math.cos(a) * 0.98, Math.sin(a) * 0.98, 0.15, 0.13, 0.13, 0.13, i % 2 ? [0.4, 1.0, 1.0] : [1.0, 0.3, 0.8], { unlit: true }); }
+          // Chrome pyramid collar studs along side panels
           for (const sd of [-1, 1]) {
-            part(g.cylFull, vib + sd * 0.32, 0.1, 1.02, 0.05, 0.60, 0.05, steel, chrome, HP);
-            part(g.sphere, vib + sd * 0.32, 0.1, 1.38, 0.22, 0.22, 0.22, [0.4, 1.0, 0.6], { unlit: true });
+            for (let k = 0; k < 4; k++) {
+              part(g.wedge, vib + sd * 0.52, -0.22, -0.22 + k * 0.22, 0.10, 0.10, 0.10, steel, chrome, 0, 0, sd * -HP);
+            }
           }
-          part(g.sphere, vib, 0.30, 0.55, 0.85, 0.40, 0.60, [0.5, 0.9, 1.0], { spec: 1.0, shininess: 100, alpha: 0.5 });
           break;
-        case 'halo':
-          part(g.cylFull, vib, 0.15, 1.85, 1.10, 0.07, 1.10, gold, { unlit: true }, HP);
-          part(g.cylFull, vib, 0.15, 1.85, 0.86, 0.09, 0.86, [1.0, 0.98, 0.7], { unlit: true }, HP);
-          for (const sd of [-1, 1]) for (let k = 0; k < 4; k++)
-            part(g.box, vib + sd * (0.75 + k * 0.28), 0.25, 0.55 - k * 0.14 + flap * 0.1 * k, 0.55, 0.05, 0.62 - k * 0.1, white, { spec: 0.4, emissive: em(1.5) }, 0, 0, sd * (-0.28 + flap * 0.5));
+        case 'ufo': {
+          const cyan = [0.28, 0.96, 1.0], mag = [1.0, 0.24, 0.80];
+          // Domed cockpit canopy seated flush on top cowl
+          part(g.sphere, vib, 0.58, 0.04, 0.52, 0.32, 0.58, cyan, { spec: 1.0, shininess: 96, emissive: [0.12, 0.46, 0.62] });
+          // Sleek dual tilted planetary rings + 2 orbiting moons
+          part(g.cylFull, vib, 0.16, 0.06, 1.72, 0.045, 1.72, cyan, { unlit: true }, 0.14, T * 1.4, 0.18);
+          part(g.cylFull, vib, 0.16, 0.06, 1.98, 0.03, 1.98, mag, { unlit: true }, 0.14, -T * 1.1, 0.18);
+          for (let m = 0; m < 2; m++) {
+            const ang = T * 2.4 + m * Math.PI;
+            part(g.sphere, vib + Math.cos(ang) * 0.96, 0.16 + Math.sin(ang) * 0.16, 0.06 + Math.sin(ang) * 0.96, 0.11, 0.11, 0.11, m === 0 ? white : mag, { unlit: true });
+          }
           break;
+        }
+        case 'halo': {
+          const flapH = Math.sin(T * 5.2) * 0.12;
+          // Double golden floating halo centered nicely above top bar
+          part(g.cylFull, vib, 1.08, 0.04, 0.84, 0.055, 0.84, gold, { unlit: true }, 0.12, 0, 0);
+          part(g.cylFull, vib, 1.16, 0.04, 0.58, 0.035, 0.58, white, { unlit: true }, -0.10, 0, 0);
+          // Layered sculpted multi-feather angel wings rooted flush into rear shoulders
+          for (const sd of [-1, 1]) {
+            for (let f = 0; f < 4; f++) {
+              const span = 0.52 - f * 0.07;
+              part(g.wedge, vib + sd * (0.48 + f * 0.12), 0.34 - f * 0.08, 0.22 + f * 0.10, span, 0.10, 0.24, f % 2 === 0 ? white : [1.0, 0.94, 0.72], { emissive: em(0.9), spec: 0.7 }, 0.15, sd * (0.28 + f * 0.08), sd * (-0.18 + flapH));
+            }
+          }
+          // Glowing sapphire chest gem centered on front nose collar
+          part(g.gem, vib, 0.08, -0.62, 0.18, 0.18, 0.14, [0.24, 0.86, 1.0], { unlit: true });
+          break;
+        }
         case 'rocket':
           for (const sd of [-1, 1]) {
-            part(g.cylFull, vib + sd * 0.28, 0.1, 0.80, 0.32, 0.38, 0.32, dark, chrome, HP);
-            const fl = 0.7 + 0.3 * Math.sin(T * 30 + sd);
-            part(g.sphere, vib + sd * 0.28, 0.1, 1.00 + fl * 0.1, 0.24, 0.24, 0.30 * fl + 0.1, [1.0, 0.65, 0.1], { unlit: true });
-            part(g.sphere, vib + sd * 0.28, 0.1, 1.08 + fl * 0.14, 0.14, 0.14, 0.40 * fl + 0.1, [1.0, 0.95, 0.5], { unlit: true });
-            part(g.box, vib + sd * 0.72, -0.14, -0.95, 0.70, 0.07, 0.75, pink, { spec: 0.6, emissive: em(0.8) }, 0, 0, sd * -0.15);
-            part(g.box, vib + sd * 0.70, 0.05, 0.55, 0.60, 0.07, 0.70, pink, { spec: 0.6, emissive: em(0.8) }, 0, 0, sd * -0.1);
+            // Swept delta spoiler fins flush on shoulders
+            part(g.wedge, vib + sd * 0.50, 0.24, 0.24, 0.36, 0.10, 0.58, accentH, gloss, 0.08, 0, sd * -0.24);
+            // Heavy rear-flank jet afterburner thruster pods bolted straight onto hull
+            part(g.cylFull, vib + sd * 0.48, -0.04, 0.34, 0.28, 0.68, 0.28, steel, chrome, HP);
+            part(g.cylFull, vib + sd * 0.48, -0.04, 0.68, 0.32, 0.10, 0.32, dark, metal, HP);
+            // Pulsing cyan/orange jet exhaust flame cones tapering rearward from nozzle
+            const fl = 0.44 + 0.20 * pulse + (revving * 0.28);
+            part(g.wedge, vib + sd * 0.48, -0.04, 0.72 + fl * 0.48, 0.20, 0.20, fl, [0.24, 0.94, 1.0], { unlit: true }, 0, Math.PI, 0);
+            part(g.wedge, vib + sd * 0.48, -0.04, 0.70 + fl * 0.28, 0.12, 0.12, fl * 0.62, white, { unlit: true }, 0, Math.PI, 0);
           }
-          part(g.box, vib, 0.68, 0.30, 0.08, 0.60, 0.90, pink, { spec: 0.6, emissive: em(0.8) }, 0.3);
-          part(g.sphere, vib + 0.0, 0.64, -0.10, 0.38, 0.26, 0.38, [0.7, 0.95, 1.0], { spec: 1.0, shininess: 100 });    // porthole
           break;
         default: break;
       }
 
-      // ---- handles
-      part(sg.arch, vib, 0, 0, 1, 1, 1, pink, { spec: 0.7, shininess: 45, rim: 0.45, emissive: em(0.5) });
-      part(sg.grip1, vib, 0, 0, 1, 1, 1, gripC, { spec: 0.6, shininess: 40, rim: 0.4 });
-      part(sg.grip2, vib, 0, 0, 1, 1, 1, trim, { spec: 0.5, shininess: 30, rim: 0.35 });
-      part(g.sphere, vib, 0.36, 1.38, 0.21, 0.21, 0.21, gripC, { spec: 0.6, shininess: 40 });
-
-      // ---- faces + side panels (both sides)
+      // ---- razor-sharp long guide bar + spinning nose sprocket wheel ----
+      const by = -0.10, nz = -2.52;
+      // Outer metallic steel blade core
+      part(sg.bar, 0, by, -1.56, 1, 1, 1, steel, chrome);
+      // Recessed anodized color channel racing stripe
+      part(sg.inset, 0, by, -1.48, 1, 1, 1, fever ? [1.0, 0.82, 0.18] : blade, {
+        spec: 0.85, shininess: 68, rim: 0.55,
+        emissive: fever ? [0.75, 0.45, 0.04] : em(1.8 + revving * 1.5),
+      });
+      // Center hairline groove detail
+      part(g.box, 0, by, -1.46, 0.185, 0.045, 1.44, dark, metal);
+      // Guide bar hex bolts
+      for (const bz2 of [-0.90, -1.24, -2.02]) {
+        part(g.cylFull, 0, by, bz2, 0.10, 0.185, 0.10, dark, chrome, 0, 0, HP);
+      }
+      // Rounded nose sprocket cap + SPINNING bearing hub!
+      part(g.cylFull, 0, by, nz, 0.52, 0.145, 0.52, steel, chrome, 0, 0, HP);
+      part(g.cylFull, 0, by, nz, 0.28, 0.165, 0.28, fever ? [1.0, 0.82, 0.18] : blade, { emissive: em(1.6), spec: 0.85 }, this.saw.chainPhase * 0.4, 0, HP);
       for (const sd of [-1, 1]) {
-        const fz = -0.27;
-        part(sg.plate, vib + sd * 0.52, 0.0, fz, 1, 1, 1, trim, gloss);
-        part(sg.panel, vib + sd * 0.52, 0.0, 0.27, 1, 1, 1, shell, Object.assign({}, gloss));
-        for (const vy of [0.20, 0.03, -0.14]) part(sg.slot, vib + sd * 0.57, vy, 0.27, 1, 1, 1, trim, { spec: 0.3 });
-        for (const rz2 of [0.04, 0.50]) for (const ry2 of [0.31, -0.31]) {
-          part(g.sphere, vib + sd * 0.595, ry2, rz2, 0.07, 0.07, 0.07, steel, chrome);
-        }
-        // eye
-        const ey = 0.15, ez = fz;
-        const ew = 0.46 * eyeSize;
-        part(g.sphere, vib + sd * 0.575, ey, ez, 0.10, ew * open, ew, white, { spec: 0.9, shininess: 80, rim: 0.2 });
-        if (open > 0.3) {
-          const iw = 0.31 * eyeSize;
-          part(g.sphere, vib + sd * 0.618, ey - 0.005, ez - 0.03, 0.06, iw * open, iw, skin.eye, { spec: 0.7, shininess: 60, emissive: em(0.8) });
-          part(g.sphere, vib + sd * 0.645, ey - 0.005, ez - 0.035, 0.04, iw * 0.55 * open, iw * 0.55, dark, { spec: 0.5 });
-          part(g.sphere, vib + sd * 0.668, ey + 0.055 * eyeSize, ez - 0.075, 0.035, 0.065 * open, 0.065, white, { unlit: true });
-        } else {
-          part(g.sphere, vib + sd * 0.628, ey, ez, 0.05, 0.035, ew * 0.95, dark, { spec: 0.2 });
-        }
-        // mouth
-        const my = -0.255;
-        if (mouthOpen < 0.25) {
-          part(g.sphere, vib + sd * 0.585, my, ez, 0.07, 0.17, 0.40, pink, { spec: 0.6, shininess: 40, emissive: em(0.6) });
-          part(g.sphere, vib + sd * 0.595, my + 0.082, ez, 0.075, 0.17, 0.42, trim, { spec: 0.4 });
-        } else {
-          const mh = 0.10 + 0.15 * mouthOpen;
-          part(g.sphere, vib + sd * 0.590, my - 0.01, ez, 0.07, mh, 0.30, [0.16, 0.02, 0.10], { spec: 0.3 });
-          part(g.sphere, vib + sd * 0.605, my - 0.02 - mh * 0.22, ez, 0.06, mh * 0.5, 0.17, pink, { spec: 0.5, emissive: em(0.6) });
-        }
+        part(g.cylFull, sd * 0.09, by, nz, 0.11, 0.05, 0.11, brass, chrome, 0, 0, HP);
       }
 
-      // ---- guide bar (big chunky, rounded nose) with inset outline + rivet
-      const by = -0.14, nz = -2.14;
-      part(sg.bar, 0, by, -1.36, 1, 1, 1, shell, gloss);
-      part(g.cylFull, 0, by, nz, 0.62, 0.20, 0.62, shell, gloss, 0, 0, HP);
-      part(sg.inset, 0, by, -1.30, 1, 1, 1, blade, { spec: 0.7, shininess: 50, rim: 0.4, emissive: em(1.6) });
-      part(g.cylFull, 0, by, nz, 0.34, 0.215, 0.34, blade, { spec: 0.7, shininess: 50, emissive: em(1.6) }, 0, 0, HP);
-      for (const sd of [-1, 1]) {
-        part(g.sphere, sd * 0.105, by, nz + 0.02, 0.10, 0.10, 0.10, steel, chrome);
-        part(g.sphere, sd * 0.105, by, -0.86, 0.09, 0.09, 0.09, steel, chrome);
-      }
-
-      // ---- chain: chunky teeth that circle the whole bar
-      const R = 0.36, zRear = -0.60, topLen = zRear - nz;      // top/bottom straight run
-      const arcLen = Math.PI * R, hidden = 0.62;
+      // ---- 26 aggressive forward-raking shark-fin razor teeth! ----
+      const R = 0.295, zRear = -0.60, topLen = zRear - nz;
+      const arcLen = Math.PI * R, hidden = 0.58;
       const total = topLen * 2 + arcLen + hidden;
-      const N = 24;
-      const ph = this.saw.chainPhase * 0.05;
+      const N = 26;
+      const ph = this.saw.chainPhase * 0.055;
+      const toothOpts = fever
+        ? { spec: 1.0, shininess: 96, rim: 0.9, rimColor: [1, 0.95, 0.5], emissive: [0.85, 0.52, 0.05] }
+        : { spec: 1.0, shininess: 90, rim: 0.55, rimColor: [0.92, 0.98, 1], emissive: revving > 0.55 ? [0.22, 0.65, 0.85] : em(0.45) };
       for (let i = 0; i < N; i++) {
         let d = (((i / N) + ph) % 1) * total;
         let ty, tz, th;
@@ -2594,71 +3312,141 @@
           const a = Math.PI / 2 - ((d - topLen) / arcLen) * Math.PI;
           ty = by + R * Math.sin(a); tz = nz - R * Math.cos(a); th = a - HP;
         } else if (d < topLen * 2 + arcLen) { ty = by - R; tz = nz + (d - topLen - arcLen); th = -Math.PI; }
-        else continue;                                          // tucked inside the body
-        part(sg.tooth, 0, ty, tz, 1, 1, 1, toothC, { spec: 0.9, shininess: 70, rim: 0.4, emissive: em(0.8) }, th);
+        else continue;
+        part(sg.tooth, 0, ty, tz, 1.05, 1.25, 1.15, toothGlow, toothOpts, th);
       }
     }
 
-    _drawLog(x, y, z, len, radius, golden = false, highlight = 0, rx = 0, ry = 0, rz = Math.PI / 2, iron = false, warn = 0, barrel = false) {
+    _drawLog(x, y, z, len, radius, golden = false, highlight = 0, rx = 0, ry = 0, rz = Math.PI / 2, iron = false, warn = 0, barrel = false, meta = null) {
       const eng = this.engine;
       const g = eng.geo;
       const m = this._mA;
+      const hp = meta && meta.hp !== undefined ? meta.hp : 1;
+      const maxHp = meta && meta.maxHp !== undefined ? meta.maxHp : 1;
+      const tier = meta && meta.tier ? meta.tier : (golden ? 'gold' : 'pine');
+      const flash = meta && meta.dmgFlash > 0 ? meta.dmgFlash : 0;
+      const shake = meta && meta.shakeT > 0 ? Math.sin(this.time * 75) * meta.shakeT * 0.14 : 0;
+      const cracked = maxHp > 1 && hp < maxHp;
+      const lx = x + shake;
+
+      // Ground drop-shadow directly beneath airborne course logs so 3D depth reads instantly!
+      if (meta && y > 0.7 && !barrel) {
+        eng.setBlend('alpha');
+        const sf = clamp(1.0 - (y - 0.7) * 0.14, 0.42, 0.85);
+        eng.draw(g.plane, { pos: [lx, 0.032, z], scale: [len * 0.92 * sf, 1, radius * 2.4 * sf], tex: this.tex.shadow, unlit: true, alpha: 0.48 * sf });
+        eng.setBlend('opaque');
+      }
 
       if (barrel) {
-        // Explosive barrel: upright red drum with hazard bands, throbs when you are locked on
-        const pu = 0.12 + 0.1 * Math.sin(this.time * 6) + (highlight > 0.5 ? 0.25 : 0);
+        const pu = 0.14 + 0.10 * Math.sin(this.time * 7) + (highlight > 0.5 ? 0.30 : 0);
         Mat4.identity(m);
-        Mat4.translate(m, m, x, y, z);
-        Mat4.scale(m, m, radius * 2, 1.25, radius * 2);
-        eng.draw(g.cylSide, { matrix: m, color: [0.86, 0.18, 0.14], emissive: [pu, 0.02, 0], spec: 0.5, shininess: 30, rim: 0.4, rimColor: [1.0, 0.6, 0.4] });
-        eng.draw(g.cylCaps, { matrix: m, color: [0.6, 0.12, 0.1], emissive: [pu, 0, 0], spec: 0.3 });
+        Mat4.translate(m, m, lx, y, z);
+        Mat4.scale(m, m, radius * 2.06, 1.32, radius * 2.06);
+        eng.draw(g.cylSide, { matrix: m, color: [0.90, 0.16, 0.14], emissive: [pu, 0.02, 0], spec: 0.65, shininess: 46, rim: 0.55, rimColor: [1.0, 0.62, 0.35] });
+        eng.draw(g.cylCaps, { matrix: m, color: [0.52, 0.10, 0.10], emissive: [pu, 0, 0], spec: 0.4 });
         const mb = this._mB;
-        for (const off of [-0.28, 0.28]) {
+        for (const off of [-0.30, 0.30]) {
           Mat4.translate(mb, m, 0, off, 0);
-          Mat4.scale(mb, mb, 1.06, 0.12, 1.06);
-          eng.draw(g.cylSide, { matrix: mb, color: [0.98, 0.8, 0.15], spec: 0.3 });
+          Mat4.scale(mb, mb, 1.07, 0.14, 1.07);
+          eng.draw(g.cylSide, { matrix: mb, color: [1.0, 0.82, 0.14], spec: 0.55 });
         }
+        // Top glowing fuse spark
+        eng.setBlend('add');
+        eng.drawBillboard(lx, y + 0.88, z, 0.72 + Math.sin(this.time * 22) * 0.16, 0.72 + Math.sin(this.time * 22) * 0.16, { tex: this.tex.fireGlow, alpha: 0.9 });
+        eng.setBlend('opaque');
         return;
       }
+
       Mat4.identity(m);
-      Mat4.translate(m, m, x, y, z);
+      Mat4.translate(m, m, lx, y, z);
       if (ry) Mat4.rotateY(m, m, ry);
-      if (rx) Mat4.rotateX(m, m, rx);   // rolls the log about its own axis
+      if (rx) Mat4.rotateX(m, m, rx);
       if (rz) Mat4.rotateZ(m, m, rz);
       Mat4.scale(m, m, radius * 2, len, radius * 2);
 
       if (iron) {
-        // Unsliceable iron beam: grey steel, hazard bands, pulses red when in your flight path
-        const pu = warn ? 0.35 + 0.22 * Math.sin(this.time * 14) : 0;
+        const pu = warn ? 0.38 + 0.25 * Math.sin(this.time * 14) : 0;
         const em = [pu, pu * 0.12, 0];
-        eng.draw(g.cylSide, { matrix: m, color: [0.52, 0.56, 0.64], emissive: em, spec: 0.9, shininess: 64, rim: 0.5, rimColor: [0.8, 0.9, 1.0] });
-        eng.draw(g.cylCaps, { matrix: m, color: [0.34, 0.36, 0.42], emissive: em, spec: 0.8, shininess: 50 });
+        eng.draw(g.cylSide, { matrix: m, color: [0.46, 0.51, 0.60], emissive: em, spec: 0.92, shininess: 74, rim: 0.55, rimColor: [0.85, 0.94, 1.0] });
+        eng.draw(g.cylCaps, { matrix: m, color: [0.28, 0.31, 0.38], emissive: em, spec: 0.8, shininess: 56 });
         const mb = this._mB;
-        for (const off of [-0.3, 0.3]) {
+        for (const off of [-0.30, 0.30]) {
           Mat4.translate(mb, m, 0, off, 0);
-          Mat4.scale(mb, mb, 1.12, 0.14, 1.12);
-          eng.draw(g.cylSide, { matrix: mb, color: [0.98, 0.76, 0.12], emissive: [pu * 0.5, pu * 0.2, 0], spec: 0.3 });
+          Mat4.scale(mb, mb, 1.13, 0.15, 1.13);
+          eng.draw(g.cylSide, { matrix: mb, color: [1.0, 0.78, 0.10], emissive: [pu * 0.5, pu * 0.2, 0], spec: 0.4 });
         }
         return;
       }
 
-      const barkTex = golden ? this.tex.barkGold : this.tex.bark;
-      const capTex = golden ? this.tex.ringGold : this.tex.ring;
-      const em = golden
-        ? [0.26 + Math.sin(this.time * 6) * 0.08, 0.18, 0.02]
-        : highlight > 0.5 ? [0.34, 0.22, 0.04] : [0, 0, 0];
+      const isOak = tier === 'oak';
+      const isIronwood = tier === 'ironwood';
+      const barkTex = golden ? this.tex.barkGold : isIronwood ? this.tex.barkDark : this.tex.bark;
+      const capTex = golden ? this.tex.ringGold : isIronwood ? this.tex.ringStump : this.tex.ring;
+      const baseCol = golden
+        ? [1.0, 0.90, 0.48]
+        : isIronwood
+          ? [0.64, 0.54, 0.52]
+          : isOak
+            ? [0.80, 0.62, 0.50]
+            : [1.0, 0.94, 0.88];
+      const em = flash > 0.05
+        ? [0.95 * flash, 0.65 * flash, 0.25 * flash]
+        : golden
+          ? [0.28 + Math.sin(this.time * 6) * 0.08, 0.18, 0.02]
+          : highlight > 0.5
+            ? [0.28, 0.20, 0.04]
+            : cracked
+              ? [0.16, 0.06, 0.02]
+              : [0, 0, 0];
 
       eng.draw(g.cylSide, {
         matrix: m,
         tex: barkTex,
-        color: golden ? [1.0, 0.90, 0.52] : [1.0, 0.93, 0.86],
+        color: baseCol,
         emissive: em,
-        spec: golden ? 0.48 : 0.10,
-        shininess: golden ? 38 : 16,
-        rim: golden ? 0.45 : 0.22,
-        rimColor: golden ? [1.0, 0.88, 0.35] : [1.0, 0.86, 0.68],
+        spec: golden ? 0.55 : isIronwood ? 0.34 : 0.14,
+        shininess: golden ? 42 : 22,
+        rim: golden ? 0.52 : isIronwood ? 0.42 : 0.26,
+        rimColor: golden ? [1.0, 0.88, 0.32] : isIronwood ? [0.75, 0.88, 1.0] : [1.0, 0.86, 0.68],
       });
-      eng.draw(g.cylCaps, { matrix: m, tex: capTex, color: [1, 1, 1], emissive: em, spec: 0.14 });
+      // Slightly proud end-grain wood-ring caps for rich tactile thickness
+      const mc = this._mB;
+      Mat4.scale(mc, m, 0.94, 1.015, 0.94);
+      eng.draw(g.cylCaps, { matrix: mc, tex: capTex, color: [1, 1, 1], emissive: em, spec: 0.18 });
+
+      // Armor bands for Multi-HP Oak (bronze) & Ironwood (bolted steel) logs!
+      if (isOak || isIronwood || golden) {
+        const bandCol = golden ? [1.0, 0.85, 0.22] : isIronwood ? [0.58, 0.66, 0.78] : [0.78, 0.46, 0.22];
+        const offsets = isIronwood ? [-0.36, 0, 0.36] : [-0.33, 0.33];
+        for (const off of offsets) {
+          if (golden && off === 0) continue;
+          Mat4.translate(mc, m, 0, off, 0);
+          Mat4.scale(mc, mc, 1.09, isIronwood ? 0.095 : 0.08, 1.09);
+          eng.draw(g.cylSide, { matrix: mc, color: bandCol, emissive: em, spec: 0.9, shininess: 68 });
+        }
+      }
+
+      // Visible dark jagged kerf crack seam when a multi-HP log has been chipped!
+      if (cracked) {
+        Mat4.translate(mc, m, 0, 0, 0);
+        Mat4.scale(mc, mc, 1.06, 0.065, 1.06);
+        eng.draw(g.cylSide, { matrix: mc, color: [0.08, 0.04, 0.02], emissive: [0.9, 0.38, 0.06], unlit: true });
+      }
+
+      // Sleek floating micro-HP pips bar directly above multi-HP logs (hidden on title/customize for clean visuals!)
+      if (meta && maxHp > 1 && !meta.sliced && this.state !== 'title' && this.state !== 'customize') {
+        const barY = y + radius + 0.44;
+        const gap = 0.34;
+        const startX = lx - ((maxHp - 1) * gap) * 0.5;
+        eng.draw(g.box, { pos: [lx, barY, z + 0.1], scale: [maxHp * gap + 0.16, 0.16, 0.06], color: [0.05, 0.08, 0.16], unlit: true });
+        for (let i = 0; i < maxHp; i++) {
+          const alive = i < hp;
+          const col = alive
+            ? (golden ? [1.0, 0.84, 0.18] : isIronwood ? [0.22, 0.90, 1.0] : [1.0, 0.52, 0.14])
+            : [0.22, 0.25, 0.34];
+          eng.draw(g.box, { pos: [startX + i * gap, barY, z + 0.135], scale: [0.26, 0.09, 0.04], color: col, unlit: true });
+        }
+      }
     }
 
     _drawStump(st) {
@@ -2732,17 +3520,25 @@
       const g = eng.geo;
       const b = this.level.biome;
 
-      // Rolling sunlit hills
+      // Rolling painted sunlit hills (textured per biome!)
       const hillPosZ = this.level.finishZ * 0.45 + 55;
-      eng.draw(g.hillR, { pos: [0, 0, hillPosZ], color: b.hillColor, spec: 0.04, rim: 0.22, rimColor: b.skyHorizon });
-      eng.draw(g.hillL, { pos: [0, 0, hillPosZ], color: b.hillColor, spec: 0.04, rim: 0.22, rimColor: b.skyHorizon });
+      eng.draw(g.hillR, { pos: [0, 0, hillPosZ], tex: this.terrainTex, uvScale: [3.2, 5.2], color: [1.0, 0.98, 0.96], spec: 0.05, rim: 0.24, rimColor: b.skyHorizon });
+      eng.draw(g.hillL, { pos: [0, 0, hillPosZ], tex: this.terrainTex, uvScale: [3.2, 5.2], color: [1.0, 0.98, 0.96], spec: 0.05, rim: 0.24, rimColor: b.skyHorizon });
 
-      // Distant misty layered mountain ridge silhouettes framing the glowing sun!
+      // Two-layer parallax misty mountain ridges framing the glowing sun!
+      eng.draw(g.mountainsFar, {
+        pos: [0, 2, this.level.finishZ - 92],
+        color: b.skyMid,
+        spec: 0,
+        rim: 0.14,
+        rimColor: b.sunColor,
+      });
       eng.draw(g.mountains, {
         pos: [0, 0, this.level.finishZ - 58],
         color: b.hillColorFar,
         spec: 0,
-        rim: 0.1,
+        rim: 0.18,
+        rimColor: b.skyHorizon,
       });
 
       // Warm compacted dirt roadway with lane markings & timber rails
@@ -2773,16 +3569,26 @@
         });
       }
 
-      // Narrow bridges: dark water on both sides, timber edge beams + posts
+      // Narrow bridges: shimmering animated caustic water on both sides + planked timber deck!
       for (const br of this.level.bridges) {
         const len = br.z0 - br.z1;
         const cz = (br.z0 + br.z1) * 0.5;
         const w = 4.15 - br.half;
+        eng.draw(g.plane, {
+          pos: [0, 0.03, cz],
+          scale: [br.half * 2, 1, len],
+          tex: this.tex.bridgePlank,
+          uvScale: [1, Math.max(1, len / 3.4)],
+          spec: 0.14,
+        });
         for (const side of [-1, 1]) {
           eng.draw(g.plane, {
             pos: [side * (br.half + w * 0.5), 0.045, cz],
             scale: [w, 1, len],
-            color: [0.10, 0.24, 0.38], emissive: [0.02, 0.06, 0.11], spec: 0.8, shininess: 30, rim: 0.25,
+            tex: this.tex.water,
+            uvScale: [1.2, Math.max(1, len / 5)],
+            uvOffset: [side * this.time * 0.05, (this.time * 0.14) % 1],
+            color: [0.85, 0.96, 1.0], emissive: [0.04, 0.12, 0.20], spec: 0.92, shininess: 46, rim: 0.35,
           });
           eng.draw(g.box, { pos: [side * br.half, 0.17, cz], scale: [0.26, 0.26, len], color: b.fenceColor, spec: 0.12 });
           for (let zz = br.z0 - 1; zz > br.z1; zz -= 3.2) {
@@ -2791,7 +3597,7 @@
         }
       }
 
-      // Boost strips (chevrons scroll forward)
+      // Boost strips (chevrons scroll forward + warm additive glow pool)
       eng.setBlend('alpha');
       for (const pad of this.level.pads) {
         const glow = pad.cool > 0 ? 0.45 : 1;
@@ -2802,6 +3608,19 @@
           uvOffset: [0, (this.time * 0.9) % 1],
           unlit: true,
           alpha: 0.95 * glow,
+        });
+      }
+      eng.setBlend('add');
+      for (const pad of this.level.pads) {
+        if (pad.cool > 0) continue;
+        const p = 1 + Math.sin(this.time * 6 + pad.z) * 0.09;
+        eng.draw(g.plane, {
+          pos: [pad.x, 0.05, pad.z],
+          scale: [3.2 * p, 1, 3.2 * p],
+          tex: this.tex.fireGlow,
+          color: [1.0, 0.85, 0.3],
+          unlit: true,
+          alpha: 0.32,
         });
       }
       eng.setBlend('opaque');
@@ -2962,7 +3781,27 @@
       for (const l of this.level.logs) {
         if (l.sliced) continue;
         const bob = l.golden ? Math.sin(this.time * 4 + l.z) * 0.04 : 0;
-        this._drawLog(l.x, l.y + bob, l.z, l.len, l.radius, l.golden, l.highlight, l.roll || 0, 0, Math.PI / 2, l.iron, l.warn, l.barrel);
+        this._drawLog(l.x, l.y + bob, l.z, l.len, l.radius, l.golden, l.highlight, l.roll || 0, 0, Math.PI / 2, l.iron, l.warn, l.barrel, l);
+      }
+
+      // Floating collectible crystal gems along elevated arcs!
+      if (this.level.gems) {
+        for (const gm of this.level.gems) {
+          if (gm.collected) continue;
+          const gy = gm.y + Math.sin(this.time * 3.4 + gm.ph) * 0.16;
+          eng.draw(g.gem, {
+            pos: [gm.x, gy, gm.z],
+            scale: [0.95, 0.95, 0.95],
+            ry: this.time * 2.4 + gm.ph,
+            rz: Math.sin(this.time * 2.0 + gm.ph) * 0.12,
+            color: [0.35, 0.95, 1.0],
+            emissive: [0.18, 0.55, 0.72],
+            spec: 1.0,
+            shininess: 90,
+            rim: 0.75,
+            rimColor: [1, 1, 1],
+          });
+        }
       }
 
       // Draw stump hazards
@@ -2973,40 +3812,86 @@
         this._drawLog(d.x, d.y, d.z, d.len, d.radius, d.golden, 0, d.rx, d.ry, d.rz);
       }
 
-      // EXACT physics-integrated trajectory aiming arc preview + ground trace + landing zone
-      if (this.state === 'aiming' && this.aim.ball) {
-        const dotCount = 18;
+      // Glowing directional chevron arc preview + Power-Slash charging reticle (subtle live preview in 'ready' too!)
+      if ((this.state === 'aiming' || this.state === 'ready') && this.aim.ball) {
+        const isAiming = this.state === 'aiming';
+        const dotCount = isAiming ? 15 : 10;
         const b = this.aim.ball;
         const danger = this.aim.danger;
-        const TONES = { red: [[1.0, 0.22, 0.2], [0.7, 0.06, 0.06]], green: [[0.3, 1.0, 0.5], [0.08, 0.5, 0.2]], gold: [[1.0, 0.84, 0.2], [0.7, 0.5, 0.05]] };
+        const ch = isAiming ? (this.aim.charge || 0) : 0;
+        const TONES = {
+          red:   [[1.0, 0.24, 0.22], [0.75, 0.06, 0.06]],
+          cyan:  [[0.18, 0.90, 1.0], [0.06, 0.45, 0.65]],
+          green: [[0.22, 1.0, 0.56], [0.06, 0.50, 0.24]],
+          gold:  [[1.0, 0.84, 0.18], [0.78, 0.48, 0.04]],
+        };
         const [arcColor, emColor] = TONES[this.aim.tone || 'green'];
+        const yawDir = Math.atan2(-b.vx, -b.vz);
         for (let i = 1; i <= dotCount; i++) {
-          const t = (i / (dotCount + 0.5)) * b.totalT;
+          const frac = ((i / (dotCount + 0.5)) + (this.time * (isAiming ? 0.45 : 0.28)) % (1 / dotCount));
+          const t = clamp(frac, 0.02, 0.99) * b.totalT;
           const px = this.saw.x + b.vx * t;
           const pz = this.saw.z + b.vz * t;
-          const py = Math.max(0.25, this.saw.y + b.vy * t - 0.5 * this.GRAV * t * t);
-          const sz = (0.18 + Math.sin((i / dotCount) * Math.PI) * 0.09) * (1 + Math.sin(this.time * 12 - i * 0.5) * 0.12);
-          eng.draw(g.sphere, { pos: [px, py, pz], scale: [sz, sz, sz], color: arcColor, emissive: emColor, unlit: true });
-        }
-        eng.setBlend('alpha');
-        // Ground shadow of the arc: shows exactly where on the road you are travelling
-        for (let i = 1; i <= dotCount; i++) {
-          const t = (i / (dotCount + 0.5)) * b.totalT;
-          eng.draw(g.plane, {
-            pos: [this.saw.x + b.vx * t, 0.05, this.saw.z + b.vz * t],
-            scale: [0.8, 1, 0.8], tex: this.tex.shadow, unlit: true, alpha: 0.5,
+          const py = Math.max(0.22, this.saw.y + b.vy * t - 0.5 * this.GRAV * t * t);
+          const vy = b.vy - this.GRAV * t;
+          const pitch = Math.atan2(vy, Math.hypot(b.vx, b.vz)) * 0.72;
+          const sz = (0.34 + Math.sin(clamp(frac, 0, 1) * Math.PI) * 0.18) * (isAiming ? (this.aim.power ? 1.24 : 1.0) : 0.68);
+          eng.draw(g.chevron, {
+            pos: [px, py, pz],
+            rx: pitch, ry: yawDir,
+            scale: [sz, sz, sz],
+            color: arcColor, emissive: emColor, unlit: true,
           });
         }
-        // Landing zone: big soft shadow + pulsing ring (red over water / hazards)
-        eng.draw(g.plane, { pos: [this.aim.targetX, 0.047, this.aim.targetZ], scale: [3.3, 1, 3.3], tex: this.tex.shadow, unlit: true, alpha: 0.9 });
-        const rp = 1 + Math.sin(this.time * 9) * 0.1;
+        eng.setBlend('alpha');
+        // Vertical light drop beam from arc apex to landing reticle for crisp 3D depth
+        eng.draw(g.plane, { pos: [this.aim.targetX, 0.047, this.aim.targetZ], scale: [3.6, 1, 3.6], tex: this.tex.shadow, unlit: true, alpha: isAiming ? 0.88 : 0.52 });
+        const rp = 1 + Math.sin(this.time * (this.aim.power ? 14 : 9)) * 0.09;
+        if (isAiming) {
+          // Outer Power Slash charge ring shrinks sharply onto reticle as charge fills!
+          const chScale = lerp(3.4, 1.85, ch);
+          eng.draw(g.plane, {
+            pos: [this.aim.targetX, 0.052, this.aim.targetZ],
+            scale: [chScale, 1, chScale],
+            tex: this.tex.ringWhite,
+            color: this.aim.power ? [1.0, 0.84, 0.18] : [0.22, 0.90, 1.0],
+            unlit: true, alpha: 0.35 + ch * 0.55,
+          });
+        }
         eng.draw(g.plane, {
-          pos: [this.aim.targetX, 0.055, this.aim.targetZ],
-          scale: [1.85 * rp, 1, 1.85 * rp],
+          pos: [this.aim.targetX, 0.058, this.aim.targetZ],
+          scale: [(isAiming ? 1.9 : 1.55) * rp, 1, (isAiming ? 1.9 : 1.55) * rp],
           tex: danger ? this.tex.hazardRing : this.tex.ringWhite,
           color: danger ? [1, 1, 1] : arcColor,
-          unlit: true, alpha: 0.96,
+          unlit: true, alpha: isAiming ? 0.98 : 0.58,
         });
+        eng.setBlend('opaque');
+      } else if (this.state === 'flying') {
+        // Live ground drop-shadow beacon beneath saw + predicted landing ring for dead-accurate Dive Slam & air-drift!
+        const G = this.GRAV;
+        const hAbove = Math.max(0, this.saw.y - this.saw.groundY);
+        const disc = this.saw.vy * this.saw.vy + 2 * G * hAbove;
+        const tLand = Math.max(0, (this.saw.vy + Math.sqrt(disc)) / G);
+        const landX = clamp(this.saw.x + this.saw.vx * tLand, -3.92, 3.92);
+        const landZ = this.saw.z + this.saw.vz * tLand;
+        const beaconSc = clamp(1.35 + hAbove * 0.18, 1.35, 2.5);
+        eng.setBlend('alpha');
+        eng.draw(g.plane, {
+          pos: [this.saw.x, 0.055, this.saw.z],
+          scale: [beaconSc, 1, beaconSc],
+          tex: this.tex.ringWhite,
+          color: this.saw.slamming ? [1.0, 0.84, 0.18] : [0.22, 0.92, 1.0],
+          unlit: true, alpha: this.saw.slamming ? 0.95 : 0.72,
+        });
+        if (!this.saw.slamming && tLand > 0.06) {
+          eng.draw(g.plane, {
+            pos: [landX, 0.050, landZ],
+            scale: [1.55, 1, 1.55],
+            tex: this.tex.ringWhite,
+            color: [1.0, 0.92, 0.45],
+            unlit: true, alpha: 0.42,
+          });
+        }
         eng.setBlend('opaque');
       }
 
@@ -3018,14 +3903,34 @@
       } else {
         const skin = this.getActiveSkin();
         const STAND_S = 0.74;
-        if (this.state === 'title') {
-          const ts = 0.76;
-          const bob = Math.sin(this.time * 2.1) * 0.025;
-          this._drawChainsaw(0, 0.04 + 2.45 * ts + bob, -3.2, -Math.PI / 2, Math.PI - 0.26, 0, ts, skin);
+        if (this.state === 'title' || this.state === 'customize') {
+          const isCust = this.state === 'customize';
+          const ts = isCust ? 0.86 : 0.82;
+          const bob = Math.sin(this.time * 2.2) * 0.05;
+          const yaw = isCust ? this.customYaw : (Math.PI * 0.66 + Math.sin(this.time * 0.65) * 0.18);
+          const pitch = isCust ? -Math.PI / 2 : -0.14;
+          const roll = isCust ? 0 : 0.08;
+          const lift = isCust ? 0.24 : 0;
+          const sawY = isCust ? (0.04 + 2.45 * ts + bob + lift) : (1.92 + bob);
+          const sawZ = isCust ? -3.2 : -3.4;
+          // Hero spinning golden showcase podium ring + upward glow!
+          eng.setBlend('add');
+          eng.draw(g.plane, {
+            pos: [0, 0.04, sawZ],
+            scale: [isCust ? 4.8 : 4.2, 1, isCust ? 4.8 : 4.2],
+            ry: this.time * (isCust ? 0.75 : 0.45),
+            tex: this.tex.podiumRing,
+            color: isCust ? skin.glow : [1.0, 0.9, 0.5],
+            unlit: true,
+            alpha: (isCust ? 0.96 : 0.78) + Math.sin(this.time * 2.4) * 0.12,
+          });
+          eng.drawBillboard(0, sawY, sawZ - 0.2, 4.8, 4.8, { tex: this.tex.fireGlow, color: skin.glow, alpha: isCust ? 0.34 : 0.26 });
+          eng.setBlend('opaque');
+          this._drawChainsaw(isCust ? 0 : 0.22, sawY, sawZ, pitch, yaw, roll, ts, skin);
         } else if (!this.sawHidden) {
           const stt = this.state;
           const u = this.standU;
-          const flatS = (stt === 'bonus' || stt === 'complete') ? 0.92 : 0.82;
+          const flatS = stt === 'flying' ? 0.98 : (stt === 'bonus' || stt === 'complete') ? 0.92 : 0.86;
           const sc = lerp(flatS, STAND_S, u);
           let hx = this.saw.x;
           let heroYaw = this.saw.ry;
@@ -3046,6 +3951,24 @@
         const pulse = 1 + Math.sin(this.time * 5 + bl.tier) * 0.09;
         eng.drawBillboard(bl.x, bl.y, bl.z + 0.15, bl.len * 1.38 * pulse, 1.8 * pulse, { tex: this.tex.fireGlow, alpha: 0.52 });
       }
+      // Glowing halos under floating crystal gems + golden logs
+      if (this.level.gems) {
+        for (const gm of this.level.gems) {
+          if (gm.collected) continue;
+          const gy = gm.y + Math.sin(this.time * 3.4 + gm.ph) * 0.16;
+          const gp = 1 + Math.sin(this.time * 6 + gm.ph) * 0.14;
+          eng.drawBillboard(gm.x, gy, gm.z, 2.0 * gp, 2.0 * gp, { tex: this.tex.glow, color: [0.32, 0.92, 1.0], alpha: 0.65 });
+        }
+      }
+      // Smooth 3D blade energy ribbon trail during flight
+      if (this.bladeTrail && this.bladeTrail.length > 1) {
+        const fever = this.chain >= 8;
+        const col = fever ? [1.0, 0.84, 0.22] : this.getActiveSkin().glow;
+        for (const pt of this.bladeTrail) {
+          const k = clamp(pt.life / pt.maxLife, 0, 1);
+          eng.drawBillboard(pt.x, pt.y + 0.15, pt.z, 1.48 * k + 0.28, 1.48 * k + 0.28, { tex: this.tex.glow, color: col, alpha: k * (fever ? 0.80 : 0.62) });
+        }
+      }
       for (const r of this.rings) {
         eng.drawBillboard(r.x, r.y, r.z, r.size, r.size, { tex: r.golden ? this.tex.ringFxGold : this.tex.ringFx, alpha: clamp(r.life / r.maxLife, 0, 1) });
       }
@@ -3061,13 +3984,35 @@
       for (const p of this.particles) {
         if (p.kind !== 'spark') continue;
         eng.drawBillboard(p.x, p.y, p.z, p.size * 2.1, p.size * 2.1, { tex: this.tex.glow, color: p.color, alpha: clamp(p.life / p.maxLife, 0, 1) });
-      }      for (const st of this.streaks) {
+      }
+      for (const st of this.streaks) {
         const a = clamp(st.life / st.maxLife, 0, 1) * 0.7;
         eng.draw(g.box, { pos: [st.x, st.y, st.z], scale: [0.045, 0.045, st.len], color: st.tint, unlit: true, alpha: a });
       }
+      // Diagonal volumetric golden godray shafts sweeping across the sunlit valley!
+      if (this.level && this.level.biomeKey !== 'night') {
+        const sunC = this.level.biome.sunColor || [1.0, 0.94, 0.68];
+        const baseZ = Math.floor(this.saw.z / 20) * 20;
+        for (let k = 0; k < 4; k++) {
+          const rz = baseZ - 14 - k * 20;
+          const sway = Math.sin(this.time * 0.45 + k * 1.7) * 0.8;
+          const pulse = 0.12 + 0.04 * Math.sin(this.time * 1.1 + k * 2.1);
+          eng.draw(g.plane, {
+            pos: [-1.5 + k * 1.1 + sway, 9.5, rz],
+            scale: [5.6, 1, 24.0],
+            rx: Math.PI / 2,
+            rz: -0.38,
+            tex: this.tex.fireGlow,
+            color: sunC,
+            unlit: true,
+            doubleSided: true,
+            alpha: pulse,
+          });
+        }
+      }
       // Ambient drifting sunlit pollen motes
       for (const m of this.motes) {
-        eng.drawBillboard(m.x, m.y, m.z, m.size * 2.2, m.size * 2.2, { tex: this.tex.glow, color: [1.0, 0.94, 0.72], alpha: 0.42 });
+        eng.drawBillboard(m.x, m.y, m.z, m.size * 2.8, m.size * 2.8, { tex: this.tex.glow, color: [1.0, 0.95, 0.74], alpha: 0.62 });
       }
       if (window.Decor && this.state !== 'rambo') window.Decor.drawParticles(this, eng, g);
       eng.setBlend('opaque');
@@ -3132,10 +4077,15 @@
       const frame = Math.min(0.1, Math.max(0, (ts - this.lastTs) / 1000));
       this._perfWatch(frame);
       this.lastTs = ts;
+      document.body.classList.toggle('in-title', this.state === 'title');
       document.body.classList.toggle('in-rambo', this.state === 'rambo' || this.state === 'rambo_cutscene');
+      document.body.classList.toggle('in-fever', this.chain >= 8 && (this.state === 'flying' || this.state === 'sliding' || this.state === 'ready' || this.state === 'aiming'));
       if (!this.paused && !this.contextLost) {
+        // Bullet-time slow-mo when chaining an aim during an active slide!
+        const targetSlow = (this.state === 'aiming' && this.aim.fromSlide) ? 0.24 : 1.0;
+        this.slowMo = lerp(this.slowMo || 1.0, targetSlow, 1 - Math.exp(-14 * frame));
         // Fixed-timestep physics: same trajectory on 30/60/144 Hz screens
-        this.acc += frame;
+        this.acc += frame * this.slowMo;
         let n = 0;
         if (this.tutFreeze === 'hard') this.acc = 0;
         while (this.acc >= STEP && n < 14) {
@@ -3144,7 +4094,7 @@
         }
         { const cap = [420, 260, 140][this.qTier || 0]; if (this.particles.length > cap) this.particles.splice(0, this.particles.length - cap); }
         if (n >= 14) this.acc = 0;
-        if (this.state === 'aiming') this._updateAimTarget();  // logs move: keep the preview/lock rings live
+        if (this.state === 'aiming' || this.state === 'ready') this._updateAimTarget();  // logs move: keep the preview/lock rings live
         this._refreshDynamicHUD();
         if (window.Tutorial) window.Tutorial.update(this);
       }
