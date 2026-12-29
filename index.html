@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chainsaw Cut — 3D Slice &amp; Flip</title>
+  <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+    <div id="popup-layer"></div>
+
+    <!-- Top Utility Controls -->
+    <div id="top-right-tools">
+      <button id="menu-btn" class="icon-btn hidden" title="Main Menu" aria-label="Main Menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5L12 3l9 7.5"/>
+          <path d="M5 9.5V20h5v-6h4v6h5V9.5"/>
+        </svg>
+      </button>
+      <button id="skins-btn" class="icon-btn" title="Shop (Skins)" aria-label="Shop">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.5l2.6 5.2 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>
+        </svg>
+      </button>
+      <button id="upgrades-btn" class="icon-btn" title="Upgrades" aria-label="Upgrades">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>
+        </svg>
+        <span id="upg-dot" class="notif-dot hidden"></span>
+      </button>
+      <button id="mute-btn" class="icon-btn" title="Mute Sound" aria-label="Toggle sound">
+        <svg class="icon-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/>
+        </svg>
+        <svg class="icon-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <line x1="22" y1="9" x2="16" y2="15"/>
+          <line x1="16" y1="9" x2="22" y2="15"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Main Menu / Title Screen Overlay -->
+    <section id="title-screen" class="overlay">
+      <div class="title-bank-pill" title="Banked Logs">
+        <span>🪵</span>
+        <span id="title-bank-val">0</span>
+      </div>
+
+      <div id="title-stack" class="title-stack" title="Chainsaw Cut">
+        <div class="title-word yellow">CHAINSAW</div>
+        <div class="title-word white">CUT</div>
+      </div>
+
+      <div class="level-selector">
+        <button id="lvl-prev-btn" class="lvl-arrow" aria-label="Previous Level">◀</button>
+        <div class="lvl-info">
+          <span class="lvl-num">LVL <strong id="title-level-val">1</strong></span>
+          <span class="biome-dot"></span>
+          <span id="title-biome-tag" class="biome-name">Golden Ridge</span>
+        </div>
+        <button id="lvl-next-btn" class="lvl-arrow" aria-label="Next Level">▶</button>
+      </div>
+
+      <div class="title-spacer"></div>
+
+      <div class="menu-actions">
+        <button id="start-btn" class="btn btn-start">
+          <span class="btn-shine"></span>
+          <span>PLAY</span>
+        </button>
+        <div class="menu-sub-row">
+          <button id="title-shop-btn" class="btn btn-menu btn-shop">
+            <span class="btn-shine"></span>
+            <span>★ SHOP</span>
+          </button>
+          <button id="title-upgrades-btn" class="btn btn-menu btn-upgrades">
+            <span class="btn-shine"></span>
+            <span>⚡ UPGRADES</span>
+            <span id="title-upg-dot" class="notif-dot hidden"></span>
+          </button>
+        </div>
+        <button id="title-rambo-btn" class="btn btn-menu btn-rambo hidden">
+          <span class="btn-shine"></span>
+          <span>🔥 RAMBO SIDE QUEST</span>
+        </button>
+      </div>
+
+      <div class="title-sub">Drag to aim &bull; Release to slice!</div>
+    </section>
+
+    <!-- In-Game HUD -->
+    <section id="hud" class="hidden">
+      <div id="score-badge" class="log-badge">
+        <svg class="log-icon" viewBox="0 0 64 48" aria-hidden="true">
+          <!-- Back log -->
+          <rect x="16" y="4" width="38" height="18" rx="9" fill="#b45922" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="22" cy="13" rx="6.5" ry="9" fill="#f7cf7c" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="22" cy="13" rx="3" ry="4.5" fill="none" stroke="#b9641d" stroke-width="2"/>
+          <!-- Right front log -->
+          <rect x="20" y="21" width="40" height="20" rx="10" fill="#c9682a" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="26" cy="31" rx="7" ry="10" fill="#ffe29a" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="26" cy="31" rx="3.4" ry="5" fill="none" stroke="#c76e1f" stroke-width="2"/>
+          <!-- Left front log -->
+          <rect x="4" y="18" width="38" height="20" rx="10" fill="#a84e1b" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="12" cy="28" rx="7.5" ry="10" fill="#ffda80" stroke="#4f2209" stroke-width="3"/>
+          <ellipse cx="12" cy="28" rx="3.5" ry="5" fill="none" stroke="#b55d1a" stroke-width="2"/>
+        </svg>
+        <span id="score-val">0</span>
+      </div>
+
+      <div class="hud-center">
+        <div class="level-pill">
+          <span class="level-label">LVL <strong id="level-val">1</strong></span>
+          <span class="biome-dot"></span>
+          <span id="biome-tag" class="biome-name">Sunny Meadow</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+          <span class="progress-flag" title="Finish">🏁</span>
+        </div>
+        <div id="tier-pips" class="tier-pips" title="Bonus multiplier you are on track for"></div>
+        <div id="tier-need" class="tier-need"></div>
+      </div>
+
+      <div class="bank-pill" title="Total Banked Logs">
+        <span class="bank-emoji">🪵</span>
+        <span id="bank-val">0</span>
+      </div>
+
+      <div id="fuel-wrap" class="fuel-wrap" title="Fuel — leaps burn it, cuts refill it">
+        <span class="fuel-icon">⛽</span>
+        <div class="fuel-track"><div id="fuel-fill" class="fuel-fill"></div><div id="fuel-cost" class="fuel-cost"></div></div>
+        <span id="fuel-val" class="fuel-val">100</span>
+      </div>
+      <div id="chain-hud" class="chain-hud hidden">
+        <div class="chain-label">CHAIN <strong id="chain-val">0</strong><span id="chain-mult" class="chain-mult"></span></div>
+        <div class="chain-track"><div id="chain-fill" class="chain-fill"></div></div>
+      </div>
+      <div id="aim-readout" class="aim-readout hidden"></div>
+      <div id="combo-banner" class="combo-banner hidden">DOUBLE CUT!</div>
+      <div id="multiplier-hud" class="multiplier-hud hidden">1X</div>
+      <div id="control-hint" class="control-hint hidden">
+        <span>Hold &amp; drag to aim &bull; Release to leap</span>
+      </div>
+    </section>
+
+    <!-- Level Failed Modal -->
+    <section id="fail-modal" class="modal-backdrop hidden">
+      <div class="modal-card fail-card">
+        <div id="fail-title" class="modal-ribbon fail-ribbon">LEVEL FAILED</div>
+        <div class="modal-stats">
+          <div class="stat-box">
+            <div class="stat-label">LEVEL</div>
+            <div class="stat-val" id="fail-level">1</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">LOGS CUT</div>
+            <div class="stat-val" id="fail-score">0</div>
+          </div>
+        </div>
+        <p id="fail-tip" class="modal-tip">Steer around the iron-banded stumps!</p>
+        <button id="retry-btn" class="btn btn-retry">
+          <span class="btn-shine"></span>
+          <span>RETRY</span>
+        </button>
+        <div class="btn-row"><button id="fail-map-btn" class="btn btn-ghost">🗺 MAP</button><button id="fail-menu-btn" class="btn btn-ghost">MENU</button></div>
+      </div>
+    </section>
+
+
+    <!-- Candy-Crush style World Map -->
+    <section id="map-screen" class="hidden">
+      <div class="map-top">
+        <button id="map-back-btn" class="icon-btn" aria-label="Back">🏠</button>
+        <div class="map-title"><span id="map-world-icon">🍂</span><span id="map-world-name">Golden Ridge</span></div>
+        <div class="map-bank"><span class="coin-dot"></span><strong id="map-bank-val">0</strong></div>
+      </div>
+      <div id="map-scroll"></div>
+      <div class="map-bottom">
+        <button id="map-play-btn" class="btn btn-start"><span class="btn-shine"></span><span id="map-play-label">PLAY LEVEL 1</span></button>
+      </div>
+    </section>
+
+    <!-- Level Complete Modal -->
+    <section id="win-modal" class="modal-backdrop hidden">
+      <div class="modal-card win-card">
+        <div class="modal-ribbon win-ribbon">LEVEL <span id="win-level">1</span> CLEAR!</div>
+        <div id="world-banner" class="world-banner hidden"></div>
+        <div id="win-stars" class="stars-row">
+          <span class="star lit">★</span><span class="star lit">★</span><span class="star lit">★</span>
+        </div>
+        <div class="win-calc">
+          <div class="calc-item"><span>LOGS</span><strong id="win-logs">0</strong></div>
+          <div class="calc-op">&times;</div>
+          <div class="calc-item mult"><span>BONUS</span><strong id="win-mult">3X</strong></div>
+          <div class="calc-op">=</div>
+          <div class="calc-item total"><span>EARNED</span><strong id="win-total">+0</strong></div>
+        </div>
+        <p id="win-extra" class="modal-tip"></p>
+        <p id="win-best" class="modal-tip best"></p>
+        <button id="next-btn" class="btn btn-start">
+          <span class="btn-shine"></span>
+          <span>NEXT LEVEL</span>
+        </button>
+        <div class="btn-row"><button id="win-map-btn" class="btn btn-ghost">🗺 MAP</button><button id="win-menu-btn" class="btn btn-ghost">MENU</button></div>
+      </div>
+    </section>
+
+    <!-- Dedicated Shop (Skins) Modal -->
+    <section id="skins-modal" class="modal-backdrop hidden">
+      <div class="modal-card shop-card">
+        <div class="modal-ribbon shop-ribbon">★ SKIN SHOP</div>
+        <div class="modal-sub-bar">
+          <span class="modal-sub-hint">Unlock new saws with logs &amp; milestones</span>
+          <div class="bank-pill static-pill"><span>🪵</span><span id="skins-bank">0</span></div>
+        </div>
+        <div id="skins-grid" class="skins-grid"></div>
+        <button id="skins-close" class="btn btn-small">DONE</button>
+      </div>
+    </section>
+
+    <!-- Rambo Side Quest HUD -->
+    <section id="rambo-hud" class="hidden">
+      <div id="rambo-hurt" class="rambo-hurt"></div>
+      <div class="rambo-badge">
+        <span>🪵</span>
+        <strong id="rambo-kills">0</strong>
+        <span id="rambo-combo" class="rambo-combo"></span>
+      </div>
+      <div class="rambo-center">
+        <div class="rambo-timer-pill">🔥 <strong id="rambo-timer">32.0s</strong></div>
+        <div id="rambo-hearts" class="rambo-hearts"></div>
+        <div class="rambo-score-sub">SCORE <strong id="rambo-score">0</strong></div>
+        <div id="rambo-boss-wrap" class="rambo-boss-wrap hidden">
+          <span>👑 KING LOG</span>
+          <div class="rambo-boss-track"><div id="rambo-boss-fill" class="rambo-boss-fill"></div></div>
+        </div>
+      </div>
+      <div class="rambo-bottom">
+        <div id="rambo-fury-wrap" class="rambo-fury-wrap">
+          <span>⚡ FURY</span>
+          <div class="rambo-fury-track"><div id="rambo-fury-fill" class="rambo-fury-fill"></div></div>
+        </div>
+        <button id="rambo-weapon-btn" class="btn rambo-weapon-btn">🪚 SAW LAUNCHER</button>
+        <div class="rambo-hint">Hold &amp; move to blast &bull; Q to switch weapon</div>
+      </div>
+    </section>
+
+    <!-- GOTY Cutscene Letterbox & Comic Captions -->
+    <div id="cine-bars" class="cine-bars hidden">
+      <div class="cine-bar top"></div>
+      <div class="cine-bar bot"></div>
+    </div>
+    <div id="cine-flash" class="cine-flash"></div>
+    <div id="cine-caption" class="cine-caption hidden"></div>
+    <button id="cine-skip-btn" class="btn btn-ghost cine-skip-btn hidden">SKIP ▶</button>
+
+    <!-- Rambo Side Quest Result Modal -->
+    <section id="rambo-modal" class="modal-backdrop hidden">
+      <div class="modal-card win-card">
+        <div class="modal-ribbon rambo-ribbon">🔥 RAMBO CLEAR!</div>
+        <div class="modal-stats">
+          <div class="stat-box">
+            <div class="stat-label">SHREDDED</div>
+            <div class="stat-val" id="rambo-res-kills">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">HITS TAKEN</div>
+            <div class="stat-val" id="rambo-res-escaped">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">EARNED</div>
+            <div class="stat-val earned-val" id="rambo-res-earned">+0</div>
+          </div>
+        </div>
+        <p id="rambo-res-best" class="modal-tip best"></p>
+        <button id="rambo-retry-btn" class="btn btn-retry">
+          <span class="btn-shine"></span>
+          <span>RUN AGAIN</span>
+        </button>
+        <div class="modal-sub-actions">
+          <button id="rambo-replay-btn" class="btn btn-ghost">🎬 REPLAY SCENE</button>
+          <button id="rambo-menu-btn" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dedicated Upgrades Modal -->
+    <section id="upgrades-modal" class="modal-backdrop hidden">
+      <div class="modal-card upgrades-card">
+        <div class="modal-ribbon upgrades-ribbon">⚡ UPGRADES</div>
+        <div class="modal-sub-bar">
+          <span class="modal-sub-hint">Permanent boosts for your saw</span>
+          <div class="bank-pill static-pill"><span>🪵</span><span id="upgrades-bank">0</span></div>
+        </div>
+        <div id="upgrades-list" class="upgrades-list"></div>
+        <button id="upgrades-close" class="btn btn-small">DONE</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="src/audio.js"></script>
+  <script src="src/textures.js"></script>
+  <script src="src/engine3d.js"></script>
+  <script src="src/levels.js"></script>
+  <script src="src/meta.js"></script>
+  <script src="src/tutorial.js"></script>
+  <script src="src/decor.js"></script>
+  <script src="src/rambo.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
