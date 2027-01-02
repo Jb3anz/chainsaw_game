@@ -37,17 +37,18 @@
   const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
 
   const CRATES = {
-    wood: { name: 'Wood Crate', icon: '📦', ms: 30 * 60e3, rolls: 1, odds: { coin: 70, rare: 25, epic: 5, legendary: 0 }, coins: [0.4, 0.9] },
-    iron: { name: 'Iron Crate', icon: '🧰', ms: 60 * 60e3, rolls: 1, odds: { coin: 48, rare: 34, epic: 15, legendary: 3 }, coins: [1.2, 2.4] },
-    gold: { name: 'Gold Crate', icon: '👑', ms: 3 * 60 * 60e3, rolls: 2, odds: { coin: 28, rare: 32, epic: 28, legendary: 12 }, coins: [3.5, 7] },
+    wood: { name: 'Wood Crate', icon: '📦', ms: 30 * 60e3, rolls: 1, odds: { coin: 55, rare: 35, epic: 10, legendary: 0 }, coins: [0.6, 1.2] },
+    iron: { name: 'Iron Crate', icon: '🧰', ms: 60 * 60e3, rolls: 1, odds: { coin: 35, rare: 40, epic: 20, legendary: 5 }, coins: [1.3, 2.4] },
+    gold: { name: 'Gold Crate', icon: '👑', ms: 3 * 60 * 60e3, rolls: 2, odds: { coin: 15, rare: 32, epic: 35, legendary: 18 }, coins: [2.8, 4.8] },
   };
-  // Economy unit U = what a casual player earns per cleared level at their current upgrade level.
-  // All side-income (crates, chests, streaks) is expressed in U so it stays a fixed ~10-30% of income at every stage.
+  // Economy unit U = real average payout per cleared stage at player's maxLevel + upgrades.
+  // Keeps chests, wheel prizes, daily bounties & streaks tightly aligned with live stage earnings.
   const UPGRADE_STEPS = 28;
   function unit() {
+    const lv = Math.max(1, (G && G.save.maxLevel) || 1);
     const up = (G && G.save.upgrades) || {};
     const f = Object.values(up).reduce((a, b) => a + (b || 0), 0) / UPGRADE_STEPS;
-    return Math.round(140 * (1 + 2.6 * Math.min(1, f)));
+    return Math.round((115 + Math.min(lv, 40) * 26) * (1 + 0.55 * Math.min(1, f)));
   }
   const SKIP_COINS = { wood: 0.4, iron: 1.2, gold: 3.5 };   // x unit
   const RARITY_COL = { common: '#9fb3d9', rare: '#4aa8ff', epic: '#b45cff', legendary: '#ffb521' };
@@ -137,7 +138,7 @@
     return { leveled, xpGain: Math.round(amount), xp: s.xp, need: xpForRank(s.rank), rank: s.rank };
   }
 
-  function streakMultPct(streak) { return streak <= 1 ? 0 : Math.min(50, (streak - 1) * 10); }
+  function streakMultPct(streak) { return streak <= 1 ? 0 : Math.min(25, (streak - 1) * 5); }
 
   function rewardLabel(rw) {
     if (!rw) return '';
@@ -162,19 +163,18 @@
     const rm = rankMeta(s.rank);
     const xpGain = info && info.xpGain ? `+${info.xpGain} XP` : '';
     const lvTag = info && info.leveled && info.leveled.length
-      ? `<div class="ret-lvup">🎉 RANK ${s.rank} ${rm.icon} ${rm.name}! (${rewardLabel(info.leveled[info.leveled.length - 1].reward)})</div>` : '';
-    const streakLine = s.winStreak > 0
-      ? `<span class="ret-chip fire">🔥 ${s.winStreak} Streak${s.winStreak > 1 ? ` (+${streakMultPct(s.winStreak)}%)` : ''}</span>`
-      : `<span class="ret-chip">Win to start a 🔥 Streak</span>`;
-    const shieldLine = s.shields > 0 ? `<span class="ret-chip shield">🛡️ ${s.shields}</span>` : '';
-    const spinLine = spinAvailable() ? `<span class="ret-chip spin">🎡 Spin Ready!</span>` : '';
+      ? `<div class="ret-lvup">RANK ${s.rank} · ${rm.name.toUpperCase()} (${rewardLabel(info.leveled[info.leveled.length - 1].reward)})</div>` : '';
+    const chips = [];
+    if (s.winStreak > 0) chips.push(`<span class="ret-chip fire">${s.winStreak} Streak${s.winStreak > 1 ? ` +${streakMultPct(s.winStreak)}%` : ''}</span>`);
+    if (s.shields > 0) chips.push(`<span class="ret-chip shield">${s.shields} Shield${s.shields > 1 ? 's' : ''}</span>`);
+    if (spinAvailable()) chips.push(`<span class="ret-chip spin">Spin Ready</span>`);
     host.innerHTML = `${lvTag}
       <div class="ret-row">
         <span class="ret-rank">${rm.icon} Rank ${s.rank} · ${rm.name}</span>
         <span class="ret-xp">${xpGain}</span>
       </div>
       <div class="ret-bar"><i style="width:${pct}%"></i></div>
-      <div class="ret-meta">${s.xp}/${need} XP to next reward · ${streakLine} ${shieldLine} ${spinLine}</div>`;
+      <div class="ret-meta"><span>${s.xp}/${need} XP</span>${chips.length ? `<span class="ret-chips">${chips.join('')}</span>` : ''}</div>`;
     if (info && info.leveled && info.leveled.length) {
       setTimeout(() => { confetti(cardEl.parentElement || document.body, 36); sound.playBonusSlice && sound.playBonusSlice(5); }, 350);
     }
@@ -224,21 +224,24 @@
     const canSpin = isFree || tokens > 0;
     const U = unit();
     const slices = [
-      { label: `+${Math.round(U * 1.2)}`, sub: 'LOGS', col: '#ffd23f', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 1.2), rarity: 'common' } },
-      { label: 'WOOD', sub: 'CRATE', col: '#ff8a3d', txt: '#fff', it: { type: 'crate', crate: 'wood' } },
-      { label: 'SHIELD', sub: 'STREAK', col: '#2ee6f6', txt: '#0f1d4a', it: { type: 'shield' } },
-      { label: `+${Math.round(U * 2.5)}`, sub: 'LOGS', col: '#25d46b', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 2.5), rarity: 'rare' } },
-      { label: 'RAMBO', sub: 'BOOST', col: '#ff3d8a', txt: '#fff', it: { type: 'booster', booster: 'rambo' } },
-      { label: 'IRON', sub: 'CRATE', col: '#7c9cff', txt: '#fff', it: { type: 'crate', crate: 'iron' } },
-      { label: `+${Math.round(U * 4.5)}`, sub: 'JACKPOT', col: '#ffd23f', txt: '#0f1d4a', it: { type: 'coin', amount: Math.round(U * 4.5), rarity: 'epic' } },
-      { label: 'GOLD', sub: 'CRATE', col: '#b45cff', txt: '#fff', it: { type: 'crate', crate: 'gold' } },
+      { label: `+${Math.round(U * 1.2)}`, sub: 'LOGS', col: '#f2b830', txt: '#2c1706', it: { type: 'coin', amount: Math.round(U * 1.2), rarity: 'common' } },
+      { label: 'WOOD', sub: 'CHEST', col: '#7c4a24', txt: '#fff5e0', it: { type: 'crate', crate: 'wood' } },
+      { label: 'SHIELD', sub: 'STREAK', col: '#3d6e82', txt: '#fff5e0', it: { type: 'shield' } },
+      { label: `+${Math.round(U * 2.5)}`, sub: 'LOGS', col: '#228b4d', txt: '#fff9eb', it: { type: 'coin', amount: Math.round(U * 2.5), rarity: 'rare' } },
+      { label: 'BOOST', sub: 'RAMBO', col: '#b83c2d', txt: '#fff5e0', it: { type: 'booster', booster: 'rambo' } },
+      { label: 'IRON', sub: 'CHEST', col: '#546478', txt: '#fff5e0', it: { type: 'crate', crate: 'iron' } },
+      { label: `+${Math.round(U * 4.5)}`, sub: 'JACKPOT', col: '#ffcf54', txt: '#2c1706', it: { type: 'coin', amount: Math.round(U * 4.5), rarity: 'epic' } },
+      { label: 'GOLD', sub: 'CHEST', col: '#4a2f1d', txt: '#ffe07d', it: { type: 'crate', crate: 'gold' } },
     ];
-    const o = overlay(`<div class="meta-card wheel-card"><div class="modal-ribbon shop-ribbon">🎡 LUCKY SPIN</div>
-      <div class="wheel-sub">${isFree ? 'Daily FREE spin ready!' : tokens > 0 ? `${tokens} Spin Token${tokens > 1 ? 's' : ''} ready!` : 'Earn spins from 3★ clears & Rank-Ups'}</div>
+    const o = overlay(`<div class="meta-card wheel-card"><div class="modal-ribbon win-ribbon">LUCKY WHEEL</div>
+      <div class="wheel-sub">${isFree ? 'Daily FREE spin ready!' : tokens > 0 ? `${tokens} Spin Token${tokens > 1 ? 's' : ''} ready!` : 'Earn spins from 3-star clears & Rank-Ups'}</div>
       <div class="wheel-wrap">
-        <div class="wheel-pin">▼</div>
+        <div class="wheel-pin" aria-hidden="true">
+          <svg viewBox="0 0 36 38" width="34" height="36"><path d="M18 36L4 8Q18 0 32 8Z" fill="#d9452f" stroke="#ffe07d" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="11" r="4" fill="#ffe07d"/></svg>
+        </div>
         <canvas id="lucky-wheel-cv" width="320" height="320"></canvas>
       </div>
+      <div class="wheel-odds">Odds: Logs 44% · Wood 18% · Iron 12% · Gold 6% · Boost/Shield 20%</div>
       <div id="wheel-res" class="wheel-res"></div>
       <button class="btn btn-start" id="wh-spin" ${canSpin ? '' : 'disabled'}><span class="btn-shine"></span><span>${isFree ? 'SPIN FREE!' : tokens > 0 ? 'USE SPIN TOKEN' : 'COME BACK TOMORROW'}</span></button>
       <button class="btn btn-ghost" id="wh-close">CLOSE</button></div>`);
@@ -256,27 +259,36 @@
         const a0 = i * arc, sl = slices[i];
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, 146, a0, a0 + arc);
+        ctx.arc(0, 0, 144, a0, a0 + arc);
         ctx.closePath();
         ctx.fillStyle = sl.col;
         ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#0f1d4a';
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#24150c';
         ctx.stroke();
 
         ctx.save();
         ctx.rotate(a0 + arc / 2);
         ctx.textAlign = 'right';
         ctx.fillStyle = sl.txt;
-        ctx.font = '400 18px "Titan One", "Fredoka", sans-serif';
-        ctx.fillText(sl.label, 130, -2);
-        ctx.font = '700 11px "Fredoka", sans-serif';
-        ctx.fillText(sl.sub, 130, 14);
+        ctx.font = '400 17px "Titan One", "Fredoka", sans-serif';
+        ctx.fillText(sl.label, 126, -2);
+        ctx.font = '700 10px "Fredoka", sans-serif';
+        ctx.fillText(sl.sub, 126, 13);
         ctx.restore();
       }
-      ctx.beginPath(); ctx.arc(0, 0, 146, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#0f1d4a'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#0f1d4a'; ctx.stroke();
-      ctx.fillStyle = '#ff3d8a'; ctx.font = '400 18px "Titan One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 1);
+      // Forged brass rim + studs
+      ctx.beginPath(); ctx.arc(0, 0, 146, 0, Math.PI * 2); ctx.lineWidth = 12; ctx.strokeStyle = '#3b2416'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 146, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = '#e8b858'; ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 146, Math.sin(a) * 146, i % 2 === 0 ? 4.2 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? '#fff0ad' : '#b87d28';
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fillStyle = '#3b2416'; ctx.fill(); ctx.lineWidth = 4.5; ctx.strokeStyle = '#f2c152'; ctx.stroke();
+      ctx.fillStyle = '#ffe07d'; ctx.font = '400 20px "Titan One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 1);
       ctx.restore();
     };
     drawWheel(angle);
@@ -291,7 +303,7 @@
       else s.spinTokens = Math.max(0, (s.spinTokens || 0) - 1);
       persist(); render();
 
-      const weights = [26, 20, 14, 16, 10, 8, 4, 2];
+      const weights = [20, 18, 10, 16, 10, 12, 8, 6];
       const tot = weights.reduce((a, b) => a + b, 0);
       let pickR = Math.random() * tot, winIdx = 0;
       for (let i = 0; i < weights.length; i++) { if ((pickR -= weights[i]) < 0) { winIdx = i; break; } }
@@ -376,18 +388,49 @@
     else if (item.type === 'booster') s.boosters[item.booster] = (s.boosters[item.booster] || 0) + 1;
     persist(); G._updateHUD();
   }
+  const RAR_RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
+  const RAR_COLOR = { common: '#ffe2a6', rare: '#38bdf8', epic: '#c084fc', legendary: '#ffd43b' };
+  const RAR_LABEL = { common: 'COMMON', rare: 'RARE', epic: 'EPIC', legendary: 'LEGENDARY' };
+  function bestRarityOf(items) {
+    let best = 'common';
+    for (const it of items) {
+      const r = itemView(it).rarity || 'common';
+      if ((RAR_RANK[r] || 0) > (RAR_RANK[best] || 0)) best = r;
+    }
+    return best;
+  }
   function itemView(it) {
-    if (it.type === 'coin') return { icon: '🪵', name: `+${it.amount} Logs`, sub: 'COIN HAUL', rarity: it.rarity || 'common' };
+    if (it.type === 'coin') return { icon: '🪵', name: `+${it.amount} Logs`, sub: 'TIMBER HAUL', rarity: it.rarity || 'common' };
     if (it.type === 'crate') return { icon: CRATES[it.crate].icon, name: CRATES[it.crate].name, sub: 'ADDED TO SLOTS', rarity: it.crate === 'gold' ? 'epic' : 'rare' };
     if (it.type === 'booster') return { icon: '🔥', name: 'Rambo Boost', sub: 'NEXT LEVEL START', rarity: 'rare' };
     if (it.type === 'trail') { const t = TRAILS.find((x) => x.id === it.id); return { icon: t.icon, name: t.name + ' Trail', sub: it.rarity.toUpperCase() + ' TRAIL', rarity: it.rarity }; }
     const k = SAW_SKINS.find((x) => x.id === it.id);
-    const rgb = (a) => `rgb(${a.map((v) => Math.round(v * 255)).join(',')})`;
-    return { swatch: `<div class="skin-swatch" style="--shell:${rgb(k.body)};--trim:${rgb(k.trim)};--handle:${rgb(k.handle)};--blade:${rgb(k.blade)};--cap:${rgb(k.accent)}"><span class="sw-handle"></span><span class="sw-body"></span><span class="sw-bar"></span><span class="sw-eye"></span><span class="sw-cap"></span></div>`, name: k.name + ' Saw', sub: (k.rarity || 'common').toUpperCase() + ' SKIN', rarity: k.rarity || 'common' };
+    const swatch = window.buildSawSVG ? window.buildSawSVG(k, 'loot-saw-svg') : '🪚';
+    return { swatch, name: k.name + ' Saw', sub: (k.rarity || 'common').toUpperCase() + ' SKIN', rarity: k.rarity || 'common' };
   }
   function cardHtml(it, extra = '') {
     const v = itemView(it);
     return `<div class="loot-card r-${v.rarity} ${extra}"><div class="loot-art">${v.swatch || v.icon}</div><div class="loot-name">${v.name}</div><div class="loot-sub">${v.sub}</div></div>`;
+  }
+  function flipCardHtml(it, idx) {
+    const v = itemView(it);
+    const r = v.rarity || 'common';
+    return `<button type="button" class="loot-flip r-${r}" data-i="${idx}" style="--rc:${RAR_COLOR[r] || RAR_COLOR.common}" aria-label="Reveal reward">
+      <div class="loot-flip-inner">
+        <div class="loot-face loot-back">
+          <div class="loot-back-ring"></div>
+          <div class="loot-back-q">?</div>
+          <div class="loot-back-tag">${RAR_LABEL[r] || 'LOOT'}</div>
+        </div>
+        <div class="loot-face loot-front r-${r}">
+          <div class="foil-sheen"></div>
+          <div class="loot-rar-badge">${RAR_LABEL[r] || 'COMMON'}</div>
+          <div class="loot-art">${v.swatch || v.icon}</div>
+          <div class="loot-name">${v.name}</div>
+          <div class="loot-sub">${v.sub}</div>
+        </div>
+      </div>
+    </button>`;
   }
 
   // ---------------- crates ----------------
@@ -430,46 +473,269 @@
     }
   }
 
-  // Opens a crate (or any list of pre-rolled items) with a gacha reveal
+  // ---------------- illustrated 3D SVG treasure chests & prize wheel ----------------
+  function chestSVG(type = 'wood', cls = 'chest-svg') {
+    const p = {
+      wood: { lid1: '#c67d39', lid2: '#8a4c1d', body1: '#a05d27', body2: '#5f3112', band1: '#5b524c', band2: '#2e2722', trim: '#e0a94d', gem: '#ffd25e', stroke: '#23140b', hi: 'rgba(255,228,176,0.45)', crown: false },
+      iron: { lid1: '#8ea0b5', lid2: '#4d5d70', body1: '#6e8094', body2: '#374454', band1: '#cfd8e3', band2: '#7d8fa4', trim: '#dbe6f2', gem: '#4cc3ff', stroke: '#19222d', hi: 'rgba(255,255,255,0.42)', crown: false },
+      gold: { lid1: '#ffe074', lid2: '#d48212', body1: '#f0b12a', body2: '#9c5609', band1: '#fff0a8', band2: '#c98014', trim: '#fff4be', gem: '#ff4757', stroke: '#3a1d06', hi: 'rgba(255,253,224,0.62)', crown: true },
+    }[type] || null;
+    if (!p) {
+      return `<svg class="${cls} empty-chest-svg" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+        <path d="M11 26Q11 11 32 11Q53 11 53 26V45Q53 49 49 49H15Q11 49 11 45Z" stroke="rgba(232,184,88,0.42)" stroke-width="2.4" stroke-dasharray="5 4" fill="rgba(232,184,88,0.05)"/>
+        <path d="M11 27H53" stroke="rgba(232,184,88,0.3)" stroke-width="2"/>
+        <circle cx="32" cy="31" r="9" fill="rgba(36,23,16,0.55)" stroke="rgba(232,184,88,0.45)" stroke-width="1.8"/>
+        <path d="M32 27V35M28 31H36" stroke="rgba(255,224,125,0.65)" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`;
+    }
+    const uid = type + Math.floor(Math.random() * 1e6);
+    return `<svg class="${cls}" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="lid-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${p.lid1}"/><stop offset="100%" stop-color="${p.lid2}"/></linearGradient>
+        <linearGradient id="bdy-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${p.body1}"/><stop offset="100%" stop-color="${p.body2}"/></linearGradient>
+        <linearGradient id="bnd-${uid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${p.band2}"/><stop offset="50%" stop-color="${p.band1}"/><stop offset="100%" stop-color="${p.band2}"/></linearGradient>
+      </defs>
+      <ellipse cx="32" cy="51" rx="23" ry="4" fill="rgba(0,0,0,0.42)"/>
+      ${p.crown ? `<path d="M23 14L26 6L32 10L38 6L41 14Z" fill="#ffe074" stroke="${p.stroke}" stroke-width="2" stroke-linejoin="round"/>` : ''}
+      <!-- Main body -->
+      <rect x="9" y="25" width="46" height="24" rx="5" fill="url(#bdy-${uid})" stroke="${p.stroke}" stroke-width="2.6"/>
+      <line x1="11" y1="33" x2="53" y2="33" stroke="${p.stroke}" stroke-opacity="0.35" stroke-width="1.6"/>
+      <line x1="11" y1="41" x2="53" y2="41" stroke="${p.stroke}" stroke-opacity="0.35" stroke-width="1.6"/>
+      <!-- Arched lid -->
+      <path d="M7 27C7 14 14 10 32 10C50 10 57 14 57 27Z" fill="url(#lid-${uid})" stroke="${p.stroke}" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M13 21C15 15 21 13.5 32 13.5C43 13.5 49 15 51 21" stroke="${p.hi}" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Vertical reinforcement straps -->
+      <rect x="16" y="12.5" width="6.5" height="36.2" rx="1.5" fill="url(#bnd-${uid})" stroke="${p.stroke}" stroke-width="1.9"/>
+      <rect x="41.5" y="12.5" width="6.5" height="36.2" rx="1.5" fill="url(#bnd-${uid})" stroke="${p.stroke}" stroke-width="1.9"/>
+      <!-- Lid horizontal seam -->
+      <rect x="7" y="24" width="50" height="5" rx="2" fill="url(#bnd-${uid})" stroke="${p.stroke}" stroke-width="2"/>
+      <!-- Rivets -->
+      <circle cx="19.2" cy="18" r="1.2" fill="${p.trim}"/><circle cx="44.8" cy="18" r="1.2" fill="${p.trim}"/>
+      <circle cx="19.2" cy="43.5" r="1.2" fill="${p.trim}"/><circle cx="44.8" cy="43.5" r="1.2" fill="${p.trim}"/>
+      <!-- Center clasp plate & gem -->
+      <rect x="25.5" y="21.5" width="13" height="14" rx="3.5" fill="${p.trim}" stroke="${p.stroke}" stroke-width="2.2"/>
+      <circle cx="32" cy="28.5" r="3.6" fill="${p.gem}" stroke="${p.stroke}" stroke-width="1.6"/>
+      <circle cx="30.9" cy="27.4" r="1.1" fill="#fff" opacity="0.85"/>
+    </svg>`;
+  }
+
+  function spinWheelMiniSVG() {
+    const segs = ['#f2b830', '#7c4a24', '#228b4d', '#f5e4be', '#b83c2d', '#546478', '#e0901f', '#1d6b41'];
+    const cx = 50, cy = 50, r = 41, N = segs.length;
+    let wedges = '';
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2 - Math.PI / 2;
+      const a1 = ((i + 1) / N) * Math.PI * 2 - Math.PI / 2;
+      const x0 = (cx + Math.cos(a0) * r).toFixed(2), y0 = (cy + Math.sin(a0) * r).toFixed(2);
+      const x1 = (cx + Math.cos(a1) * r).toFixed(2), y1 = (cy + Math.sin(a1) * r).toFixed(2);
+      wedges += `<path d="M${cx},${cy} L${x0},${y0} A${r},${r} 0 0,1 ${x1},${y1} Z" fill="${segs[i]}" stroke="#24150c" stroke-width="2"/>`;
+    }
+    let studs = '';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      studs += `<circle cx="${(cx + Math.cos(a) * 44.5).toFixed(1)}" cy="${(cy + Math.sin(a) * 44.5).toFixed(1)}" r="2.6" fill="#fff0ad"/>`;
+    }
+    return `<svg class="sw-fab-wheel" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="47" fill="#3b2416" stroke="#e8b858" stroke-width="3.2"/>
+      ${wedges}
+      <circle cx="50" cy="50" r="42" fill="none" stroke="#e8b858" stroke-width="2"/>
+      ${studs}
+      <circle cx="50" cy="50" r="12" fill="#3b2416" stroke="#ffe07d" stroke-width="2.6"/>
+      <text x="50" y="54.5" text-anchor="middle" font-size="13" fill="#ffe07d" font-family="Titan One, Fredoka, sans-serif">★</text>
+    </svg>`;
+  }
+
+  function chestOpenSVG(type = 'wood', cls = 'gacha-chest-svg') {
+    const p = {
+      wood: { lid1: '#c67d39', lid2: '#8a4c1d', body1: '#a05d27', body2: '#5f3112', band1: '#5b524c', band2: '#2e2722', trim: '#e0a94d', gem: '#ffd25e', stroke: '#23140b', hi: 'rgba(255,228,176,0.48)', crown: false },
+      iron: { lid1: '#8ea0b5', lid2: '#4d5d70', body1: '#6e8094', body2: '#374454', band1: '#cfd8e3', band2: '#7d8fa4', trim: '#dbe6f2', gem: '#4cc3ff', stroke: '#19222d', hi: 'rgba(255,255,255,0.45)', crown: false },
+      gold: { lid1: '#ffe074', lid2: '#d48212', body1: '#f0b12a', body2: '#9c5609', band1: '#fff0a8', band2: '#c98014', trim: '#fff4be', gem: '#ff4757', stroke: '#3a1d06', hi: 'rgba(255,253,224,0.65)', crown: true },
+    }[type] || { lid1: '#c67d39', lid2: '#8a4c1d', body1: '#a05d27', body2: '#5f3112', band1: '#5b524c', band2: '#2e2722', trim: '#e0a94d', gem: '#ffd25e', stroke: '#23140b', hi: 'rgba(255,228,176,0.48)', crown: false };
+    const uid = 'op' + type + Math.floor(Math.random() * 1e6);
+    return `<svg class="${cls}" viewBox="0 0 80 76" fill="none" aria-hidden="true" overflow="visible">
+      <defs>
+        <linearGradient id="ol-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${p.lid1}"/><stop offset="100%" stop-color="${p.lid2}"/></linearGradient>
+        <linearGradient id="ob-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${p.body1}"/><stop offset="100%" stop-color="${p.body2}"/></linearGradient>
+        <linearGradient id="on-${uid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${p.band2}"/><stop offset="50%" stop-color="${p.band1}"/><stop offset="100%" stop-color="${p.band2}"/></linearGradient>
+        <radialGradient id="og-${uid}" cx="50%" cy="60%" r="55%"><stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="var(--aura, #ffd43b)"/><stop offset="100%" stop-color="transparent"/></radialGradient>
+      </defs>
+      <ellipse cx="40" cy="68" rx="28" ry="5" fill="rgba(0,0,0,0.46)"/>
+      <!-- Expanding light rays leaking from cracked chest mouth -->
+      <g class="cs-leak-rays">
+        <polygon points="40,42 12,-28 28,-30" fill="var(--aura, #ffd43b)" opacity="0.55"/>
+        <polygon points="40,42 35,-36 47,-36" fill="#ffffff" opacity="0.78"/>
+        <polygon points="40,42 54,-30 70,-26" fill="var(--aura, #ffd43b)" opacity="0.55"/>
+        <polygon points="40,42 -10,-6 -2,12" fill="var(--aura, #ffd43b)" opacity="0.4"/>
+        <polygon points="40,42 82,12 90,-6" fill="var(--aura, #ffd43b)" opacity="0.4"/>
+      </g>
+      <!-- Inner treasure glow core -->
+      <ellipse class="cs-inner-glow" cx="40" cy="41" rx="26" ry="11" fill="url(#og-${uid})"/>
+      <!-- Chest lower body (fixed base) -->
+      <g class="cs-base-grp">
+        <rect x="14" y="40" width="52" height="27" rx="5.5" fill="url(#ob-${uid})" stroke="${p.stroke}" stroke-width="2.8"/>
+        <ellipse cx="40" cy="40.5" rx="23" ry="3.4" fill="#1d0f06"/>
+        <ellipse class="cs-mouth-glow" cx="40" cy="40.5" rx="21" ry="3" fill="var(--aura, #ffd43b)"/>
+        <line x1="16" y1="49" x2="64" y2="49" stroke="${p.stroke}" stroke-opacity="0.38" stroke-width="1.8"/>
+        <line x1="16" y1="58" x2="64" y2="58" stroke="${p.stroke}" stroke-opacity="0.38" stroke-width="1.8"/>
+        <rect x="22" y="40" width="7.2" height="26.5" rx="1.5" fill="url(#on-${uid})" stroke="${p.stroke}" stroke-width="2"/>
+        <rect x="50.8" y="40" width="7.2" height="26.5" rx="1.5" fill="url(#on-${uid})" stroke="${p.stroke}" stroke-width="2"/>
+        <circle cx="25.6" cy="59.5" r="1.4" fill="${p.trim}"/><circle cx="54.4" cy="59.5" r="1.4" fill="${p.trim}"/>
+        <!-- Bright seam flare -->
+        <rect class="cs-seam-flare" x="10" y="38.2" width="60" height="4.2" rx="2.1" fill="#ffffff"/>
+      </g>
+      <!-- Articulated hinged upper lid (pivots open & blasts off on burst!) -->
+      <g class="cs-lid-grp">
+        ${p.crown ? `<path d="M29 21L32.5 8.5L40 14.5L47.5 8.5L51 21Z" fill="#ffe074" stroke="${p.stroke}" stroke-width="2.2" stroke-linejoin="round"/>` : ''}
+        <path d="M11 41C11 26 20 20 40 20C60 20 69 26 69 41Z" fill="url(#ol-${uid})" stroke="${p.stroke}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M18 33C20.5 26.5 27.5 24 40 24C52.5 24 59.5 26.5 62 33" stroke="${p.hi}" stroke-width="2.8" stroke-linecap="round"/>
+        <rect x="22" y="23" width="7.2" height="17.5" rx="1.5" fill="url(#on-${uid})" stroke="${p.stroke}" stroke-width="2"/>
+        <rect x="50.8" y="23" width="7.2" height="17.5" rx="1.5" fill="url(#on-${uid})" stroke="${p.stroke}" stroke-width="2"/>
+        <rect x="11" y="37" width="58" height="6" rx="2.2" fill="url(#on-${uid})" stroke="${p.stroke}" stroke-width="2.2"/>
+        <circle cx="25.6" cy="29.5" r="1.4" fill="${p.trim}"/><circle cx="54.4" cy="29.5" r="1.4" fill="${p.trim}"/>
+        <!-- Center clasp lock & jewel -->
+        <rect x="33" y="34" width="14" height="15" rx="3.8" fill="${p.trim}" stroke="${p.stroke}" stroke-width="2.3"/>
+        <circle cx="40" cy="41.5" r="4" fill="${p.gem}" stroke="${p.stroke}" stroke-width="1.8"/>
+        <circle cx="38.8" cy="40.2" r="1.25" fill="#fff" opacity="0.88"/>
+      </g>
+    </svg>`;
+  }
+
+  function spawnSparkBurst(host, color, n = 22) {
+    for (let i = 0; i < n; i++) {
+      const sp = el('i', 'gacha-spark');
+      const ang = (i / n) * Math.PI * 2 + rnd(-0.18, 0.18);
+      const dist = rnd(75, 195);
+      sp.style.setProperty('--tx', `${Math.cos(ang) * dist}px`);
+      sp.style.setProperty('--ty', `${Math.sin(ang) * dist - 20}px`);
+      sp.style.background = i % 3 === 0 ? '#ffffff' : color;
+      sp.style.width = sp.style.height = `${rnd(6, 12)}px`;
+      host.appendChild(sp);
+      setTimeout(() => sp.remove(), 820);
+    }
+  }
+
+  // Opens a crate (or any list of pre-rolled items) with escalating 3-tap gacha suspense!
   function openGacha(crateKey, items, onDone, titleText) {
     const c = CRATES[crateKey];
-    const o = overlay(`<div class="meta-card gacha">
+    const bestRar = bestRarityOf(items);
+    const aura = RAR_COLOR[bestRar] || RAR_COLOR.common;
+    const o = overlay(`<div class="meta-card gacha r-aura-${bestRar}" style="--aura:${aura}">
+      <div class="gacha-rays"></div>
+      <div class="gacha-flash"></div>
       <div class="gacha-title">${titleText || c.name}</div>
-      <div class="gacha-crate">${c.icon}</div>
-      <div class="gacha-hint">TAP TO OPEN</div>
+      <div class="gacha-pips"><i class="gp"></i><i class="gp"></i><i class="gp"></i></div>
+      <div class="gacha-stage">
+        <div class="gacha-crate">${chestOpenSVG(crateKey, 'gacha-chest-svg')}</div>
+      </div>
+      <div class="gacha-hint">TAP TO CRACK OPEN!</div>
       <div class="gacha-items"></div>
       <button class="btn btn-start gacha-collect hidden"><span class="btn-shine"></span><span>COLLECT</span></button>
     </div>`, '', false);
-    const crate = o.querySelector('.gacha-crate'), hint = o.querySelector('.gacha-hint'), box = o.querySelector('.gacha-items'), btn = o.querySelector('.gacha-collect');
-    let stage = 0;
+    const card = o.querySelector('.meta-card');
+    const crate = o.querySelector('.gacha-crate');
+    const stageEl = o.querySelector('.gacha-stage');
+    const hint = o.querySelector('.gacha-hint');
+    const box = o.querySelector('.gacha-items');
+    const btn = o.querySelector('.gacha-collect');
+    const rays = o.querySelector('.gacha-rays');
+    const flash = o.querySelector('.gacha-flash');
+    const pips = [...o.querySelectorAll('.gp')];
+    let taps = 0, burstDone = false, allRevealed = false, collected = false;
+    const flipped = new Array(items.length).fill(false);
+
     const collect = () => {
-      if (stage !== 2) return;
-      stage = 3;
+      if (!allRevealed || collected) return;
+      collected = true;
       sound.playClick();
       items.forEach(grant);
       o.remove(); render();
       if (onDone) onDone();
     };
-    const reveal = () => {
-      if (stage) return; stage = 1;
-      hint.textContent = '';
-      crate.classList.add('shake');
-      sound.playClick();
-      setTimeout(() => {
-        crate.classList.remove('shake'); crate.classList.add('burst'); setTimeout(() => { crate.style.display = 'none'; }, 520);
-        sound.playExplosion && sound.playExplosion();
-        confetti(o, 30);
-        items.forEach((it, i) => setTimeout(() => {
-          const rar = itemView(it).rarity;
-          box.insertAdjacentHTML('beforeend', cardHtml(it, 'pop'));
-          sound.playBonusSlice(rar === 'legendary' ? 5 : rar === 'epic' ? 4 : rar === 'rare' ? 3 : 1);
-          if (rar === 'legendary' || rar === 'epic') confetti(o, 40);
-          if (i === items.length - 1) setTimeout(() => { stage = 2; btn.classList.remove('hidden'); }, 450);
-        }, 500 + i * 650));
-      }, 900);
+
+    const finishCheck = () => {
+      if (flipped.every(Boolean) && !allRevealed) {
+        allRevealed = true;
+        hint.textContent = bestRar === 'legendary' ? '★ LEGENDARY HAUL! ★' : bestRar === 'epic' ? 'EPIC SCORE!' : 'AWESOME HAUL!';
+        setTimeout(() => btn.classList.remove('hidden'), 240);
+      }
     };
-    crate.addEventListener('click', reveal);
-    o.addEventListener('click', (e) => { if (e.target === o) { if (stage === 0) reveal(); else if (stage === 2) collect(); } });
+
+    const flipCard = (idx) => {
+      if (flipped[idx]) return;
+      flipped[idx] = true;
+      const elCard = box.querySelector(`.loot-flip[data-i="${idx}"]`);
+      if (!elCard) return;
+      elCard.classList.add('flipped');
+      const r = itemView(items[idx]).rarity || 'common';
+      sound.playLootReveal && sound.playLootReveal(r);
+      if (r === 'epic' || r === 'legendary') {
+        confetti(o, r === 'legendary' ? 48 : 26);
+        spawnSparkBurst(elCard, RAR_COLOR[r], r === 'legendary' ? 18 : 10);
+      }
+      finishCheck();
+    };
+
+    const triggerBurst = () => {
+      burstDone = true;
+      crate.classList.remove('crack-1', 'crack-2', 'crack-3');
+      crate.classList.add('burst-open');
+      flash.classList.add('pop');
+      rays.classList.add('on');
+      card.classList.add('burst-done');
+      sound.playChestBurst && sound.playChestBurst(bestRar);
+      spawnSparkBurst(stageEl, aura, bestRar === 'legendary' ? 32 : bestRar === 'epic' ? 24 : 18);
+      confetti(o, bestRar === 'legendary' ? 56 : bestRar === 'epic' ? 38 : 24);
+      setTimeout(() => { stageEl.classList.add('gone'); }, 480);
+
+      // Deal mystery face-down cards with tension, then flip one by one!
+      hint.textContent = items.length > 1 ? 'REVEALING LOOT...' : 'TAP CARD TO REVEAL!';
+      box.innerHTML = items.map((it, idx) => flipCardHtml(it, idx)).join('');
+      const cardEls = [...box.querySelectorAll('.loot-flip')];
+      cardEls.forEach((ce, idx) => {
+        ce.style.animationDelay = `${idx * 100}ms`;
+        ce.classList.add('deal-in');
+        ce.addEventListener('click', (e) => { e.stopPropagation(); flipCard(idx); });
+      });
+      // Staggered suspenseful auto-flip so it plays like a cinema reveal even if user watches!
+      cardEls.forEach((_, idx) => {
+        setTimeout(() => flipCard(idx), 680 + idx * 720);
+      });
+    };
+
+    const onTap = () => {
+      if (taps >= 3 || burstDone) return;
+      taps += 1;
+      pips[taps - 1].classList.add('lit');
+      if (taps === 1) {
+        crate.classList.add('crack-1');
+        card.classList.add('tense-1');
+        hint.textContent = "IT'S RATTLING! TAP AGAIN!";
+        sound.playChestTap && sound.playChestTap(1, bestRar);
+      } else if (taps === 2) {
+        crate.classList.remove('crack-1');
+        crate.classList.add('crack-2');
+        card.classList.add('tense-2');
+        hint.textContent = bestRar === 'legendary' ? '★ GOLDEN LIGHT! ONE MORE! ★' : bestRar === 'epic' ? 'GLOWING STRONG! ONE MORE!' : 'ALMOST OPEN! ONE MORE TAP!';
+        sound.playChestTap && sound.playChestTap(2, bestRar);
+      } else {
+        crate.classList.remove('crack-2');
+        crate.classList.add('crack-3');
+        card.classList.add('tense-3');
+        hint.textContent = 'HERE IT COMES...';
+        sound.playChestTap && sound.playChestTap(3, bestRar);
+        sound.playGachaRiser && sound.playGachaRiser(0.66, bestRar);
+        setTimeout(triggerBurst, 680);
+      }
+    };
+
+    crate.addEventListener('click', onTap);
+    stageEl.addEventListener('click', onTap);
+    o.addEventListener('click', (e) => {
+      if (e.target === o) {
+        if (taps < 3) onTap();
+        else if (allRevealed) collect();
+      }
+    });
     btn.addEventListener('click', collect);
   }
 
@@ -513,28 +779,49 @@
     const lv = G.save.pendingChest || 3;
     const rewards = chestRewards(lv);
     const o = overlay(`<div class="meta-card chestpick">
-      <div class="gacha-title">🔑 KEY CHEST!</div>
-      <div class="gacha-hint">Pick one — the others stay closed forever…</div>
-      <div class="chest-row">${[0, 1, 2].map((i) => `<button class="chest" data-i="${i}"><span class="chest-lid">🎁</span><span class="chest-reveal"></span></button>`).join('')}</div>
+      <div class="gacha-flash"></div>
+      <div class="gacha-title">KEY CHEST!</div>
+      <div class="gacha-hint">Pick one treasure chest to keep</div>
+      <div class="chest-row">${[0, 1, 2].map((i) => `<button class="chest" data-i="${i}"><span class="chest-lid">${chestSVG(i === 1 ? 'gold' : 'iron', 'pick-chest-svg')}</span><span class="chest-reveal"></span></button>`).join('')}</div>
       <button class="btn btn-start gacha-collect hidden"><span class="btn-shine"></span><span>NICE!</span></button>
     </div>`, '', false);
-    const chests = [...o.querySelectorAll('.chest')], btn = o.querySelector('.gacha-collect');
+    const chests = [...o.querySelectorAll('.chest')], btn = o.querySelector('.gacha-collect'), hint = o.querySelector('.gacha-hint'), flash = o.querySelector('.gacha-flash');
     let chosen = -1, readyClose = false;
     const finishChest = () => { sound.playClick(); o.remove(); G.save.pendingChest = 0; persist(); render(); if (done) done(); };
-    const fillReveal = (b, it) => { const v = itemView(it); b.querySelector('.chest-reveal').innerHTML = `<span class="cr-art">${v.swatch ? '🪚' : v.icon}</span><span class="cr-name">${v.name}</span>`; b.classList.add('open', 'r-' + v.rarity); };
+    const fillReveal = (b, it) => {
+      const v = itemView(it);
+      b.querySelector('.chest-reveal').innerHTML = `<span class="cr-art">${v.swatch || v.icon}</span><span class="cr-name">${v.name}</span>`;
+      b.classList.add('open', 'r-' + v.rarity);
+    };
     chests.forEach((b) => b.addEventListener('click', () => {
       if (chosen >= 0) return;
       chosen = +b.dataset.i;
-      sound.playClick(); b.classList.add('shake');
+      const r = itemView(rewards[chosen]).rarity || 'common';
+      hint.textContent = 'UNLOCKING...';
+      b.classList.add('shake');
+      b.style.setProperty('--aura', RAR_COLOR[r] || RAR_COLOR.common);
+      sound.playChestTap && sound.playChestTap(2, r);
+      sound.playGachaRiser && sound.playGachaRiser(0.52, r);
       setTimeout(() => {
         b.classList.remove('shake');
+        flash.style.setProperty('--aura', RAR_COLOR[r] || RAR_COLOR.common);
+        flash.classList.add('pop');
         fillReveal(b, rewards[chosen]); b.classList.add('picked');
-        sound.playBonusSlice(4); confetti(o, 36);
+        sound.playChestBurst && sound.playChestBurst(r);
+        spawnSparkBurst(b, RAR_COLOR[r] || RAR_COLOR.common, r === 'legendary' ? 24 : 14);
+        confetti(o, r === 'legendary' ? 48 : 30);
+        hint.textContent = r === 'legendary' ? '★ LEGENDARY PICK! ★' : r === 'epic' ? 'EPIC PICK!' : 'NICE FIND!';
         grant(rewards[chosen]);
         // near-miss: peek at what the other two held
-        chests.forEach((o2, i) => { if (i !== chosen) setTimeout(() => { fillReveal(o2, rewards[i]); o2.classList.add('missed'); sound.playClick(); }, 600 + (i === 0 ? 0 : 380)); });
-        setTimeout(() => { readyClose = true; btn.classList.remove('hidden'); }, 1500);
-      }, 550);
+        chests.forEach((o2, i) => {
+          if (i !== chosen) setTimeout(() => {
+            fillReveal(o2, rewards[i]);
+            o2.classList.add('missed');
+            sound.playLootReveal && sound.playLootReveal('common');
+          }, 620 + (i === 0 ? 0 : 320));
+        });
+        setTimeout(() => { readyClose = true; btn.classList.remove('hidden'); }, 1450);
+      }, 540);
     }));
     o.addEventListener('click', (e) => { if (e.target === o && readyClose) finishChest(); });
     btn.addEventListener('click', finishChest);
@@ -562,9 +849,9 @@
     const s = G.save, all = dailyDone();
     const rows = s.daily.tasks.map((t) => { const d = taskDef(t.id); const pct = Math.round(100 * t.prog / d.goal); const done = t.prog >= d.goal;
       return `<div class="bounty ${done ? 'done' : ''}"><div class="b-text">${done ? '✅' : '🎯'} ${d.text}</div><div class="b-bar"><i style="width:${pct}%"></i></div><div class="b-num">${t.prog}/${d.goal}</div></div>`; }).join('');
-    const o = overlay(`<div class="meta-card"><div class="modal-ribbon shop-ribbon">🎯 LUMBERJACK BOUNTIES</div>
+    const o = overlay(`<div class="meta-card"><div class="modal-ribbon win-ribbon">BOUNTIES</div>
       ${rows}
-      <div class="b-chest ${all && !s.daily.chestClaimed ? 'ready' : ''}">👑<div>Golden Timber Chest<small>${s.daily.chestClaimed ? 'Claimed today — see you tomorrow!' : all ? 'Ready!' : 'Finish all 3 to unlock'}</small></div></div>
+      <div class="b-chest ${all && !s.daily.chestClaimed ? 'ready' : ''}">${chestSVG('gold', 'bounty-chest-svg')}<div>Golden Timber Chest<small>${s.daily.chestClaimed ? 'Claimed today — see you tomorrow!' : all ? 'Ready to open!' : 'Finish all 3 to unlock'}</small></div></div>
       <button class="btn btn-start" id="b-claim" ${all && !s.daily.chestClaimed ? '' : 'disabled'}><span class="btn-shine"></span><span>${s.daily.chestClaimed ? 'CLAIMED' : 'OPEN CHEST'}</span></button>
       <button class="btn btn-ghost" id="b-close">CLOSE</button></div>`);
     o.querySelector('#b-close').onclick = () => { sound.playClick(); o.remove(); };
@@ -676,29 +963,73 @@
     const title = document.getElementById('title-screen');
     const sel = title.querySelector('.level-selector');
     ui.bar = el('div', 'next-world'); sel.after(ui.bar);
+
+    // Left hero: worthy 3D illustrated treasure chest dock
     ui.crates = el('div', 'crate-dock'); title.appendChild(ui.crates);
-    const svgSpin = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>';
+
+    // Right hero: unmistakable floating animated prize wheel button
+    ui.spinFab = el('button', 'spin-fab',
+      `<span class="sw-halo" aria-hidden="true"></span>` +
+      `<span class="sw-pointer" aria-hidden="true"><svg viewBox="0 0 24 26" width="22" height="24"><path d="M12 24L2 5Q12 0 22 5Z" fill="#d9452f" stroke="#ffe07d" stroke-width="2.4" stroke-linejoin="round"/></svg></span>` +
+      `<span class="sw-rot">${spinWheelMiniSVG()}</span>` +
+      `<span class="sw-label" id="spin-fab-label">SPIN</span>`
+    );
+    ui.spinFab.id = 'title-spin-btn';
+    ui.spinFab.type = 'button';
+    ui.spinFab.setAttribute('aria-label', 'Lucky Spin Wheel');
+    ui.spinFab.onclick = () => { sound.unlock(); sound.playClick(); showSpinWheel(); };
+    title.appendChild(ui.spinFab);
+
+    // Top-left: paired rank pill right next to bank pill
+    const topLeft = title.querySelector('.title-top-left') || title;
+    ui.rankPill = el('button', 'title-rank-pill');
+    ui.rankPill.type = 'button';
+    ui.rankPill.onclick = () => { sound.unlock(); sound.playClick(); showRankTrack(); };
+    topLeft.appendChild(ui.rankPill);
+
+    // Progressive More popover menu items
     const svgRank = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4M6 4h12v5a6 6 0 0 1-12 0V4zM12 15v4M8 20h8"/></svg>';
     const svgGoal = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>';
-    const svgFire = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4.5-3 6-3 10a4 4 0 0 0 8 0c0-2-1-3.5-2-5-.5 2-2 2.5-2 2.5S15 6 12 2z"/></svg>';
+    const svgFire = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>';
     const svgGear = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-    ui.tools = el('div', 'meta-tools',
-      `<button id="title-spin-btn" class="round-meta spin-btn" aria-label="Lucky Spin" title="Lucky Spin">${svgSpin}<small>SPIN</small><span class="notif-dot hidden" id="spin-dot"></span></button>` +
-      `<button id="title-rank-btn" class="round-meta" aria-label="Rank Track" title="Rank Track">${svgRank}<small>RANK</small></button>` +
-      `<button id="title-daily-btn" class="round-meta" aria-label="Bounties" title="Bounties">${svgGoal}<small>GOALS</small><span class="notif-dot hidden" id="daily-dot"></span></button>` +
-      `<button id="title-streak-btn" class="round-meta" aria-label="Streak" title="Daily Streak">${svgFire}<small>DAILY</small><span class="notif-dot hidden" id="streak-dot"></span></button>` +
-      `<button id="title-settings-btn" class="round-meta" aria-label="Settings" title="Settings">${svgGear}<small>OPTS</small></button>`
+
+    const popSlot = document.getElementById('more-meta-slot');
+    const pop = document.getElementById('more-menu-popover');
+    const moreBtn = document.getElementById('more-menu-btn');
+    const closeMore = () => {
+      if (pop) pop.classList.add('hidden');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    };
+    ui.row = el('div', 'pop-list',
+      `<button id="title-rank-btn" class="pop-item" type="button" role="menuitem"><span class="pop-ico">${svgRank}</span><span class="pop-txt"><strong>TIMBER RANK</strong><small>XP track &amp; rewards</small></span></button>` +
+      `<button id="title-daily-btn" class="pop-item" type="button" role="menuitem"><span class="pop-ico">${svgGoal}</span><span class="pop-txt"><strong>BOUNTIES</strong><small>Daily goals &amp; gold chest</small></span><span class="notif-dot hidden" id="daily-dot"></span></button>` +
+      `<button id="title-streak-btn" class="pop-item" type="button" role="menuitem"><span class="pop-ico">${svgFire}</span><span class="pop-txt"><strong>DAILY REWARD</strong><small>7-day login streak</small></span><span class="notif-dot hidden" id="streak-dot"></span></button>` +
+      `<button id="title-settings-btn" class="pop-item" type="button" role="menuitem"><span class="pop-ico">${svgGear}</span><span class="pop-txt"><strong>SETTINGS</strong><small>Audio, quality &amp; save</small></span></button>`
     );
-    ui.tools.querySelector('#title-settings-btn').onclick = () => { sound.unlock(); sound.playClick(); showSettings(); };
-    ui.tools.querySelector('#title-spin-btn').onclick = () => { sound.unlock(); sound.playClick(); showSpinWheel(); };
-    ui.tools.querySelector('#title-rank-btn').onclick = () => { sound.unlock(); sound.playClick(); showRankTrack(); };
-    title.appendChild(ui.tools);
-    ui.row = ui.tools;
-    ui.tools.querySelector('#title-daily-btn').onclick = () => { sound.unlock(); sound.playClick(); showBounties(); };
-    ui.tools.querySelector('#title-streak-btn').onclick = () => { sound.unlock(); sound.playClick(); showStreak(); };
-    ui.rankPill = el('button', 'title-rank-pill');
-    ui.rankPill.onclick = () => { sound.unlock(); sound.playClick(); showRankTrack(); };
-    title.appendChild(ui.rankPill);
+    if (popSlot) popSlot.appendChild(ui.row);
+    ui.tools = ui.row;
+
+    const ramboBtn = document.getElementById('title-rambo-btn');
+    if (ramboBtn) ramboBtn.addEventListener('click', closeMore);
+    ui.row.querySelector('#title-rank-btn').onclick = () => { closeMore(); sound.unlock(); sound.playClick(); showRankTrack(); };
+    ui.row.querySelector('#title-daily-btn').onclick = () => { closeMore(); sound.unlock(); sound.playClick(); showBounties(); };
+    ui.row.querySelector('#title-streak-btn').onclick = () => { closeMore(); sound.unlock(); sound.playClick(); showStreak(); };
+    ui.row.querySelector('#title-settings-btn').onclick = () => { closeMore(); sound.unlock(); sound.playClick(); showSettings(); };
+
+    if (moreBtn && pop) {
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        sound.unlock();
+        sound.playClick();
+        const open = pop.classList.toggle('hidden') === false;
+        moreBtn.setAttribute('aria-expanded', String(open));
+      };
+      document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('hidden') && !pop.contains(e.target) && !moreBtn.contains(e.target)) closeMore();
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(); });
+    }
+
     render();
     syncClock(); setInterval(syncClock, 5 * 60e3);
     setInterval(tick, 1000);
@@ -708,35 +1039,49 @@
     if (!G || !ui.bar) return;
     ensureSave(G);
     const s = G.save;
-    // next world teaser
+    // next world teaser — sleek inline strip right under stage selector
     const lv = Math.max(1, s.level), inW = (lv - 1) % WORLD_SIZE, away = WORLD_SIZE - inW;
-    const nk = biomeKeyForLevel(lv + WORLD_SIZE - inW), ck = biomeKeyForLevel(lv);
+    const nk = biomeKeyForLevel(lv + WORLD_SIZE - inW);
     const near = away <= 3;
     ui.bar.innerHTML = `<div class="nw-track">${Array.from({ length: WORLD_SIZE }, (_, i) => `<i class="${i < inW ? 'on' : i === inW ? 'now' : ''}"></i>`).join('')}</div>
-      <div class="nw-text">${WORLD_INFO[nk].icon} ${away === 1 ? '<b>1 level</b>' : `<b>${away} levels</b>`} to ${near ? BIOMES[nk].name : 'the next world'}</div>`;
-    // crate slots with clear labels, distinct icons, and progress fill
-    const tierIcons = { wood: '📦', iron: '🛡️', gold: '👑' };
+      <div class="nw-text">${away === 1 ? '<b>1</b> to next world' : `<b>${away}</b> to ${near ? BIOMES[nk].name : 'next world'}`}</div>`;
+    // Worthy 3D SVG Treasure Chest slots
     ui.crates.innerHTML = s.crates.map((c, i) => {
-      if (!c) return `<div class="crate-slot empty"><span>＋</span></div>`;
+      if (!c) return `<div class="crate-slot empty" title="Empty Chest Slot">${chestSVG(null)}<span class="cs-empty-lbl">EMPTY</span></div>`;
       const def = CRATES[c.type];
       const left = c.readyAt - now(), rdy = left <= 0;
       const pct = rdy ? 100 : Math.max(4, Math.min(100, Math.round((1 - left / def.ms) * 100)));
-      return `<button class="crate-slot ${rdy ? 'ready' : ''} t-${c.type}" data-i="${i}" title="${def.name}">
-        <span class="cs-icon">${tierIcons[c.type] || def.icon}</span>
-        <span class="cs-tier">${c.type.toUpperCase()}</span>
-        <small class="cs-time">${rdy ? 'OPEN!' : fmt(left)}</small>
-        <i class="cs-prog" style="width:${pct}%"></i>
+      return `<button class="crate-slot ${rdy ? 'ready' : ''} t-${c.type}" data-i="${i}" title="${def.name}" type="button">
+        <span class="cs-rays" aria-hidden="true"></span>
+        <span class="cs-badge">${c.type.toUpperCase()}</span>
+        ${chestSVG(c.type)}
+        <span class="cs-pill"><small class="cs-time">${rdy ? 'OPEN!' : fmt(left)}</small></span>
+        ${rdy ? '' : `<span class="cs-bar"><i style="width:${pct}%"></i></span>`}
       </button>`;
     }).join('');
     ui.crates.querySelectorAll('button').forEach((b) => { b.onclick = () => { sound.unlock(); openSlot(+b.dataset.i); }; });
-    // dots
-    const dd = ui.row.querySelector('#daily-dot'), sd = ui.row.querySelector('#streak-dot'), spd = ui.row.querySelector('#spin-dot');
-    dd.classList.toggle('hidden', !(dailyDone() && !s.daily.chestClaimed));
-    sd.classList.toggle('hidden', !streakInfo().claimable);
-    if (spd) spd.classList.toggle('hidden', !spinAvailable());
+
+    // Spin Wheel FAB state
+    const canSpin = spinAvailable();
+    const tok = s.spinTokens || 0;
+    if (ui.spinFab) {
+      ui.spinFab.classList.toggle('is-ready', canSpin);
+      const lbl = ui.spinFab.querySelector('#spin-fab-label');
+      if (lbl) lbl.textContent = s.spinDay !== today() ? 'FREE SPIN!' : tok > 0 ? `SPIN (${tok})` : 'SPIN';
+    }
+
+    // Notification dots (combined on top-right More menu button)
+    const dd = ui.row.querySelector('#daily-dot'), sd = ui.row.querySelector('#streak-dot');
+    const dailyReady = dailyDone() && !s.daily.chestClaimed;
+    const streakReady = streakInfo().claimable;
+    if (dd) dd.classList.toggle('hidden', !dailyReady);
+    if (sd) sd.classList.toggle('hidden', !streakReady);
+    const md = document.getElementById('more-dot');
+    if (md) md.classList.toggle('hidden', !(dailyReady || streakReady));
+
     if (ui.rankPill) {
       const rm = rankMeta(s.rank), need = xpForRank(s.rank), pct = Math.min(100, Math.round((s.xp / need) * 100));
-      ui.rankPill.innerHTML = `<span class="rp-top">${rm.icon} <b>Lv.${s.rank}</b> ${s.winStreak > 1 ? `· 🔥${s.winStreak}` : ''}</span><span class="rp-bar"><i style="width:${pct}%"></i></span>`;
+      ui.rankPill.innerHTML = `<span class="rp-top">${rm.icon} <b>Lv.${s.rank}</b>${s.winStreak > 1 ? ` <em class="rp-streak">x${s.winStreak}</em>` : ''}</span><span class="rp-bar"><i style="width:${pct}%"></i></span>`;
     }
   }
   function tick() {

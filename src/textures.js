@@ -536,6 +536,115 @@ function createPodiumRingTexture() {
   return canvas;
 }
 
+// Crisp anime/arcade 8-point impact starburst flash (Katana Zero / Hi-Fi Rush hit frame!)
+function createStarburstTexture() {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const cx = 128, cy = 128;
+  // Soft core halo
+  const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 118);
+  halo.addColorStop(0, 'rgba(255,255,255,1)');
+  halo.addColorStop(0.18, 'rgba(255,248,200,0.85)');
+  halo.addColorStop(0.5, 'rgba(255,190,60,0.22)');
+  halo.addColorStop(1, 'rgba(255,140,20,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Sharp spiked starburst rays
+  const spikes = 10;
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (i / (spikes * 2)) * Math.PI * 2;
+    const isOuter = i % 2 === 0;
+    const r = isOuter ? ((i % 4 === 0) ? 124 : 84) : 14;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 124);
+  sg.addColorStop(0, 'rgba(255,255,255,1)');
+  sg.addColorStop(0.35, 'rgba(255,252,220,0.95)');
+  sg.addColorStop(0.75, 'rgba(255,220,100,0.65)');
+  sg.addColorStop(1, 'rgba(255,180,40,0)');
+  ctx.fillStyle = sg;
+  ctx.fill();
+  return canvas;
+}
+
+// Tapered crescent blade slash arc (razor-sharp white core + glowing edge!)
+function createSlashArcTexture() {
+  const { canvas, ctx } = makeCanvas(512, 128);
+  const g = ctx.createLinearGradient(0, 64, 512, 64);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.22, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.5, 'rgba(255,255,255,1)');
+  g.addColorStop(0.78, 'rgba(255,255,255,0.65)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  // Outer curved glow
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(10, 86);
+  ctx.quadraticCurveTo(256, 4, 502, 86);
+  ctx.quadraticCurveTo(256, 56, 10, 86);
+  ctx.closePath();
+  ctx.fillStyle = g;
+  ctx.shadowColor = '#ffffff';
+  ctx.shadowBlur = 18;
+  ctx.fill();
+  // Razor white inner edge
+  ctx.beginPath();
+  ctx.moveTo(42, 80);
+  ctx.quadraticCurveTo(256, 20, 470, 80);
+  ctx.quadraticCurveTo(256, 48, 42, 80);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.98)';
+  ctx.fill();
+  ctx.restore();
+  return canvas;
+}
+
+// Continuous tapered energy ribbon texture (V=0..1 across width, U=0..1 tail->head)
+function createRibbonTexture() {
+  const { canvas, ctx } = makeCanvas(256, 64);
+  const vg = ctx.createLinearGradient(0, 0, 0, 64);
+  vg.addColorStop(0, 'rgba(255,255,255,0)');
+  vg.addColorStop(0.24, 'rgba(255,255,255,0.62)');
+  vg.addColorStop(0.5, 'rgba(255,255,255,1)');
+  vg.addColorStop(0.76, 'rgba(255,255,255,0.62)');
+  vg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, 256, 64);
+  // Mask out tail softly with alpha fade left->right
+  ctx.globalCompositeOperation = 'destination-in';
+  const hg = ctx.createLinearGradient(0, 0, 256, 0);
+  hg.addColorStop(0, 'rgba(255,255,255,0)');
+  hg.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  hg.addColorStop(0.85, 'rgba(255,255,255,1)');
+  hg.addColorStop(1, 'rgba(255,255,255,0.92)');
+  ctx.fillStyle = hg;
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
+// Elongated sharp diamond spark streak (for velocity-aligned spark particles!)
+function createSparkStreakTexture() {
+  const { canvas, ctx } = makeCanvas(128, 32);
+  ctx.beginPath();
+  ctx.moveTo(0, 16);
+  ctx.quadraticCurveTo(64, 0, 128, 16);
+  ctx.quadraticCurveTo(64, 32, 0, 16);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, 16, 128, 16);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.78, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  return canvas;
+}
+
 window.GameTextures = {
   createBoostPadTexture,
   createBarkTexture,
@@ -552,4 +661,8 @@ window.GameTextures = {
   createWaterTexture,
   createBridgePlankTexture,
   createPodiumRingTexture,
+  createStarburstTexture,
+  createSlashArcTexture,
+  createRibbonTexture,
+  createSparkStreakTexture,
 };

@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Drag to aim, release to slice and flip your chainsaw through 3D levels, collect logs, unlock skins and upgrades, and conquer worlds." />
+  <meta name="theme-color" content="#241710" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Chainsaw Cut — 3D Slice &amp; Flip" />
+  <meta property="og:description" content="Drag to aim, release to slice and flip your chainsaw through 3D levels, collect logs, unlock skins and upgrades, and conquer worlds." />
   <title>Chainsaw Cut — 3D Slice &amp; Flip</title>
   <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -11,6 +16,8 @@
 <body>
   <div id="game-root">
     <canvas id="game-canvas"></canvas>
+    <div id="aim-vignette" aria-hidden="true"></div>
+    <div id="impact-flash" aria-hidden="true"></div>
     <div id="popup-layer"></div>
 
     <!-- Top-Right Utility Bar -->
@@ -41,6 +48,14 @@
         </svg>
         <span id="upg-dot" class="notif-dot hidden"></span>
       </button>
+      <button id="more-menu-btn" class="icon-btn" title="Menu" aria-label="More Menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="17" x2="20" y2="17"/>
+        </svg>
+        <span id="more-dot" class="notif-dot hidden"></span>
+      </button>
       <button id="mute-btn" class="icon-btn" title="Mute Sound" aria-label="Toggle sound">
         <svg class="icon-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -57,13 +72,26 @@
 
     <!-- Title Screen Overlay -->
     <section id="title-screen" class="overlay">
-      <div class="title-bank-pill" title="Banked Logs">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-          <rect x="2" y="6" width="20" height="12" rx="6" fill="#d97706" stroke="#fff3c4" stroke-width="1.6"/>
-          <ellipse cx="7" cy="12" rx="3.4" ry="5.2" fill="#fde68a" stroke="#78350f" stroke-width="1.2"/>
-          <circle cx="7" cy="12" r="1.2" fill="#92400e"/>
-        </svg>
-        <span id="title-bank-val">0</span>
+      <div class="title-top-left">
+        <div class="title-bank-pill" title="Banked Logs">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="6" fill="#c9791c" stroke="#ffe7a8" stroke-width="1.6"/>
+            <ellipse cx="7" cy="12" rx="3.4" ry="5.2" fill="#f5d58c" stroke="#5d320e" stroke-width="1.2"/>
+            <circle cx="7" cy="12" r="1.2" fill="#7c4212"/>
+          </svg>
+          <span id="title-bank-val">0</span>
+        </div>
+      </div>
+
+      <!-- Progressive Disclosure Popover (anchored under top-right menu button) -->
+      <div id="more-menu-popover" class="more-popover hidden" role="menu">
+        <button id="title-rambo-btn" class="pop-item pop-arena" type="button" role="menuitem">
+          <span class="pop-ico">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4.5-3 6-3 10a4 4 0 0 0 8 0c0-2-1-3.5-2-5-.5 2-2 2.5-2 2.5S15 6 12 2z"/></svg>
+          </span>
+          <span class="pop-txt"><strong>ARENA</strong><small>Horde survival mode</small></span>
+        </button>
+        <div id="more-meta-slot" class="pop-meta-slot"></div>
       </div>
 
       <div id="title-stack" class="title-stack" title="Chainsaw Cut">
@@ -93,22 +121,18 @@
           <span>PLAY</span>
         </button>
         <div class="menu-sub-row">
-          <button id="title-customize-btn" class="btn btn-menu btn-customize">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-1 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>
+          <button id="title-customize-btn" class="btn btn-menu btn-wood">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-1 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>
             <span>CUSTOM</span>
           </button>
-          <button id="title-shop-btn" class="btn btn-menu btn-shop">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 2.5l2.6 5.2 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>
+          <button id="title-shop-btn" class="btn btn-menu btn-wood">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5l2.6 5.2 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>
             <span>SHOP</span>
           </button>
-          <button id="title-upgrades-btn" class="btn btn-menu btn-upgrades">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          <button id="title-upgrades-btn" class="btn btn-menu btn-wood">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
             <span>UPGRADE</span>
             <span id="title-upg-dot" class="notif-dot hidden"></span>
-          </button>
-          <button id="title-rambo-btn" class="btn btn-menu btn-rambo">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4.5-3 6-3 10a4 4 0 0 0 8 0c0-2-1-3.5-2-5-.5 2-2 2.5-2 2.5S15 6 12 2z"/></svg>
-            <span>ARENA</span>
           </button>
         </div>
       </div>
@@ -142,6 +166,10 @@
             <ellipse cx="7" cy="12" rx="3" ry="4.8" fill="#fde68a"/>
           </svg>
           <span id="bank-val">0</span>
+        </div>
+        <div id="fury-wrap" class="fury-wrap" title="Blade Fury Overdrive">
+          <span class="fury-tag">FURY</span>
+          <div class="fury-track"><div id="fury-fill" class="fury-fill"></div></div>
         </div>
       </div>
 

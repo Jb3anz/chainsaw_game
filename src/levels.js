@@ -187,31 +187,31 @@ const SAW_SKINS = [
   // body = shell, trim = dark frame, handle = arch, grip = rear tube, blade = bar & teeth, accent = fuel cap, eye = iris
   // style = extra 3D parts bolted on (ears, fins, horns, crown...) so skins differ in SHAPE, not just color
   // src: 'shop' (buy with logs, may need a goal) | 'crate' (gacha only) | 'streak' (7-day login reward)
-  { id: 'classic', name: 'Buddy', style: 'none', rarity: 'common', src: 'shop', body: [0.10, 0.86, 0.98], trim: [0.05, 0.11, 0.30], handle: [1.0, 0.20, 0.55], grip: [0.80, 0.82, 0.86],
-    blade: [0.22, 0.92, 1.0], accent: [1.0, 0.86, 0.2], eye: [0.15, 0.70, 0.95], glow: [0.30, 0.90, 1.0], neon: 0.15, cost: 0 },
+  { id: 'classic', name: 'Timber', style: 'none', rarity: 'common', src: 'shop', body: [0.98, 0.36, 0.08], trim: [0.24, 0.22, 0.21], handle: [0.89, 0.91, 0.94], grip: [0.18, 0.16, 0.16],
+    blade: [0.82, 0.87, 0.93], accent: [1.0, 0.80, 0.22], eye: [1.0, 0.88, 0.28], glow: [1.0, 0.66, 0.20], neon: 0.18, cost: 0 },
   { id: 'kitty', name: 'Kitty', style: 'cat', rarity: 'common', src: 'shop', body: [1.0, 0.62, 0.80], trim: [0.36, 0.10, 0.28], handle: [1.0, 0.95, 0.60], grip: [1.0, 0.90, 0.95],
-    blade: [1.0, 0.78, 0.90], accent: [0.55, 0.90, 1.0], eye: [0.30, 0.80, 0.40], glow: [1.0, 0.6, 0.85], neon: 0.22, cost: 160 },
-  { id: 'volt', name: 'Rocket', style: 'rocket', rarity: 'common', src: 'shop', body: [1.0, 0.82, 0.12], trim: [0.16, 0.17, 0.26], handle: [0.20, 0.85, 1.0], grip: [0.86, 0.86, 0.90],
-    blade: [1.0, 0.88, 0.32], accent: [0.20, 0.85, 1.0], eye: [0.95, 0.55, 0.10], glow: [0.40, 0.92, 1.0], neon: 0.28, cost: 280 },
-  { id: 'chomp', name: 'Chomp', style: 'shark', rarity: 'rare', src: 'shop', body: [0.38, 0.55, 0.78], trim: [0.12, 0.18, 0.34], handle: [1.0, 0.45, 0.40], grip: [0.9, 0.93, 1.0],
-    blade: [0.85, 0.95, 1.0], accent: [1.0, 0.35, 0.35], eye: [0.1, 0.1, 0.2], glow: [0.5, 0.8, 1.0], neon: 0.16, cost: 480,
+    blade: [0.96, 0.82, 0.90], accent: [0.55, 0.90, 1.0], eye: [0.30, 0.88, 0.50], glow: [1.0, 0.6, 0.85], neon: 0.18, cost: 140 },
+  { id: 'volt', name: 'Rocket', style: 'rocket', rarity: 'common', src: 'shop', body: [0.98, 0.74, 0.10], trim: [0.15, 0.17, 0.22], handle: [0.24, 0.78, 0.96], grip: [0.18, 0.20, 0.24],
+    blade: [0.84, 0.89, 0.95], accent: [0.24, 0.85, 1.0], eye: [1.0, 0.62, 0.12], glow: [1.0, 0.72, 0.18], neon: 0.22, cost: 240 },
+  { id: 'chomp', name: 'Chomp', style: 'shark', rarity: 'rare', src: 'shop', body: [0.32, 0.48, 0.68], trim: [0.11, 0.17, 0.28], handle: [0.94, 0.36, 0.28], grip: [0.88, 0.92, 0.96],
+    blade: [0.82, 0.90, 0.96], accent: [1.0, 0.35, 0.30], eye: [1.0, 0.86, 0.32], glow: [0.46, 0.78, 1.0], neon: 0.16, cost: 420,
     req: { stat: 'cleared', n: 3, text: '3 levels cleared' } },
-  { id: 'emerald', name: 'Viper', style: 'viper', rarity: 'rare', src: 'shop', body: [0.07, 0.13, 0.10], trim: [0.04, 0.24, 0.10], handle: [0.30, 1.0, 0.22], grip: [0.16, 0.28, 0.18],
-    blade: [0.22, 1.0, 0.34], accent: [0.76, 1.0, 0.08], eye: [1.0, 0.92, 0.08], glow: [0.22, 1.0, 0.34], neon: 0.72, cost: 650,
+  { id: 'emerald', name: 'Viper', style: 'viper', rarity: 'rare', src: 'shop', body: [0.09, 0.18, 0.12], trim: [0.04, 0.24, 0.10], handle: [0.30, 1.0, 0.22], grip: [0.14, 0.22, 0.16],
+    blade: [0.26, 0.96, 0.36], accent: [0.76, 1.0, 0.08], eye: [1.0, 0.92, 0.08], glow: [0.22, 1.0, 0.34], neon: 0.62, cost: 580,
     req: { stat: 'maxChain', n: 8, text: 'Chain 8' } },
   { id: 'timber', name: 'Timber Bear', style: 'bear', rarity: 'rare', src: 'shop', body: [0.86, 0.48, 0.20], trim: [0.26, 0.14, 0.08], handle: [0.92, 0.20, 0.18], grip: [0.32, 0.22, 0.14],
-    blade: [0.90, 0.74, 0.48], accent: [1.0, 0.80, 0.24], eye: [1.0, 0.78, 0.20], glow: [1.0, 0.62, 0.18], neon: 0.20, cost: 800,
+    blade: [0.90, 0.74, 0.48], accent: [1.0, 0.80, 0.24], eye: [1.0, 0.78, 0.20], glow: [1.0, 0.62, 0.18], neon: 0.20, cost: 720,
     req: { stat: 'cleared', n: 8, text: '8 levels cleared' } },
   { id: 'bot', name: 'Mecha', style: 'robot', rarity: 'epic', src: 'shop', body: [0.68, 0.74, 0.84], trim: [0.14, 0.18, 0.26], handle: [1.0, 0.48, 0.10], grip: [0.22, 0.26, 0.34],
-    blade: [0.24, 0.92, 1.0], accent: [1.0, 0.28, 0.12], eye: [1.0, 0.32, 0.10], glow: [1.0, 0.50, 0.16], neon: 0.48, cost: 1100,
+    blade: [0.24, 0.92, 1.0], accent: [1.0, 0.28, 0.12], eye: [1.0, 0.32, 0.10], glow: [1.0, 0.50, 0.16], neon: 0.48, cost: 980,
     req: { stat: 'perfects', n: 2, text: '2 perfect clears' } },
   { id: 'royal', name: 'Royal', style: 'crown', rarity: 'epic', src: 'shop', body: [0.46, 0.16, 0.84], trim: [0.14, 0.06, 0.30], handle: [1.0, 0.80, 0.16], grip: [0.34, 0.12, 0.54],
-    blade: [1.0, 0.84, 0.28], accent: [1.0, 0.26, 0.64], eye: [1.0, 0.90, 0.35], glow: [0.90, 0.46, 1.0], neon: 0.45, cost: 1400,
+    blade: [1.0, 0.84, 0.28], accent: [1.0, 0.26, 0.64], eye: [1.0, 0.90, 0.35], glow: [0.90, 0.46, 1.0], neon: 0.45, cost: 1350,
     req: { stat: 'topTier', n: 4, text: '4 top-bonus clears' } },
   { id: 'punk', name: 'Mohawk', style: 'punk', rarity: 'epic', src: 'crate', body: [0.12, 0.12, 0.18], trim: [0.02, 0.02, 0.06], handle: [1.0, 0.1, 0.6], grip: [0.5, 0.5, 0.6],
     blade: [1.0, 0.2, 0.7], accent: [0.2, 1.0, 0.5], eye: [1.0, 0.2, 0.7], glow: [1.0, 0.2, 0.7], neon: 0.6, cost: 0 },
   { id: 'plasma', name: 'Saturn', style: 'ufo', rarity: 'epic', src: 'shop', body: [0.09, 0.11, 0.24], trim: [0.03, 0.04, 0.12], handle: [1.0, 0.24, 0.78], grip: [0.22, 0.86, 1.0],
-    blade: [0.24, 1.0, 1.0], accent: [0.30, 1.0, 1.0], eye: [0.20, 1.0, 1.0], glow: [0.30, 0.95, 1.0], neon: 0.78, cost: 1900,
+    blade: [0.24, 1.0, 1.0], accent: [0.30, 1.0, 1.0], eye: [0.20, 1.0, 1.0], glow: [0.30, 0.95, 1.0], neon: 0.78, cost: 1800,
     req: { stat: 'stars', n: 20, text: '20 stars earned' } },
   { id: 'inferno', name: 'Gold Shark', style: 'goldshark', rarity: 'legendary', src: 'crate', body: [1.0, 0.78, 0.16], trim: [0.34, 0.08, 0.06], handle: [1.0, 0.96, 0.82], grip: [1.0, 0.82, 0.32],
     blade: [1.0, 0.92, 0.42], accent: [1.0, 0.22, 0.14], eye: [1.0, 0.20, 0.12], glow: [1.0, 0.88, 0.26], neon: 0.55, cost: 0 },
@@ -224,56 +224,56 @@ const SAW_SKINS = [
 // Blade trails (cosmetic): equipped from the shop or Customize Garage, buyable with logs or found in crates
 const TRAILS = [
   { id: 'none',    name: 'None',     icon: '·',  color: null, rarity: 'common', cost: 0 },
-  { id: 'fire',    name: 'Blaze',    icon: '🔥', color: [1.0, 0.5, 0.1], rarity: 'rare', cost: 180 },
-  { id: 'ice',     name: 'Frost',    icon: '❄️', color: [0.5, 0.9, 1.0], rarity: 'rare', cost: 180 },
-  { id: 'toxic',   name: 'Toxic',    icon: '☣️', color: [0.5, 1.0, 0.2], rarity: 'rare', cost: 240 },
-  { id: 'hearts',  name: 'Candy',    icon: '💖', color: [1.0, 0.45, 0.7], rarity: 'epic', cost: 420 },
-  { id: 'rainbow', name: 'Rainbow',  icon: '🌈', color: 'rainbow', rarity: 'epic', cost: 550 },
-  { id: 'gold',    name: 'Gold Dust',icon: '✨', color: [1.0, 0.85, 0.2], rarity: 'legendary', cost: 850 },
+  { id: 'fire',    name: 'Blaze',    icon: '🔥', color: [1.0, 0.5, 0.1], rarity: 'rare', cost: 120 },
+  { id: 'ice',     name: 'Frost',    icon: '❄️', color: [0.5, 0.9, 1.0], rarity: 'rare', cost: 120 },
+  { id: 'toxic',   name: 'Toxic',    icon: '☣️', color: [0.5, 1.0, 0.2], rarity: 'rare', cost: 180 },
+  { id: 'hearts',  name: 'Candy',    icon: '💖', color: [1.0, 0.45, 0.7], rarity: 'epic', cost: 340 },
+  { id: 'rainbow', name: 'Rainbow',  icon: '🌈', color: 'rainbow', rarity: 'epic', cost: 460 },
+  { id: 'gold',    name: 'Gold Dust',icon: '✨', color: [1.0, 0.85, 0.2], rarity: 'legendary', cost: 720 },
 ];
 
 // Live 3D Customize Garage palettes
 const CUSTOM_PAINTS = [
   { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#94a3b8,#334155)', rgb: null, cost: 0 },
   { id: 'cyan',    name: 'Turbo',   hex: '#00e5ff', rgb: [0.06, 0.88, 1.0],  cost: 0 },
-  { id: 'orange',  name: 'Blaze',   hex: '#ff6a1a', rgb: [1.0, 0.42, 0.10],  cost: 120 },
-  { id: 'magenta', name: 'Hyper',   hex: '#ff2e88', rgb: [1.0, 0.18, 0.53],  cost: 120 },
-  { id: 'lime',    name: 'Nitro',   hex: '#39ff14', rgb: [0.22, 1.0, 0.14],  cost: 160 },
-  { id: 'gold',    name: 'Midas',   hex: '#ffd23f', rgb: [1.0, 0.82, 0.18],  cost: 280 },
-  { id: 'violet',  name: 'Plasma',  hex: '#9b5cff', rgb: [0.60, 0.34, 1.0],  cost: 220 },
-  { id: 'crimson', name: 'Fury',    hex: '#ff1f3d', rgb: [0.96, 0.12, 0.22], cost: 180 },
-  { id: 'carbon',  name: 'Stealth', hex: '#1e293b', rgb: [0.11, 0.14, 0.20], cost: 240 },
-  { id: 'arctic',  name: 'Arctic',  hex: '#f1f5f9', rgb: [0.94, 0.96, 0.99], cost: 200 },
+  { id: 'orange',  name: 'Blaze',   hex: '#ff6a1a', rgb: [1.0, 0.42, 0.10],  cost: 90 },
+  { id: 'magenta', name: 'Hyper',   hex: '#ff2e88', rgb: [1.0, 0.18, 0.53],  cost: 90 },
+  { id: 'lime',    name: 'Nitro',   hex: '#39ff14', rgb: [0.22, 1.0, 0.14],  cost: 120 },
+  { id: 'gold',    name: 'Midas',   hex: '#ffd23f', rgb: [1.0, 0.82, 0.18],  cost: 220 },
+  { id: 'violet',  name: 'Plasma',  hex: '#9b5cff', rgb: [0.60, 0.34, 1.0],  cost: 160 },
+  { id: 'crimson', name: 'Fury',    hex: '#ff1f3d', rgb: [0.96, 0.12, 0.22], cost: 140 },
+  { id: 'carbon',  name: 'Stealth', hex: '#1e293b', rgb: [0.11, 0.14, 0.20], cost: 180 },
+  { id: 'arctic',  name: 'Arctic',  hex: '#f1f5f9', rgb: [0.94, 0.96, 0.99], cost: 150 },
 ];
 
 const CUSTOM_BLADES = [
   { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#e2e8f0,#64748b)', blade: null, glow: null, cost: 0 },
   { id: 'cyan',    name: 'Cyan',    hex: '#00e5ff', blade: [0.20, 0.95, 1.0],  glow: [0.25, 0.92, 1.0],  cost: 0 },
-  { id: 'solar',   name: 'Solar',   hex: '#ffd23f', blade: [1.0, 0.85, 0.24],  glow: [1.0, 0.82, 0.18],  cost: 140 },
-  { id: 'magma',   name: 'Molten',  hex: '#ff521b', blade: [1.0, 0.36, 0.12],  glow: [1.0, 0.44, 0.12],  cost: 180 },
-  { id: 'pink',    name: 'Laser',   hex: '#ff2e88', blade: [1.0, 0.24, 0.62],  glow: [1.0, 0.28, 0.68],  cost: 200 },
-  { id: 'acid',    name: 'Acid',    hex: '#5dff2b', blade: [0.36, 1.0, 0.22],  glow: [0.42, 1.0, 0.24],  cost: 160 },
-  { id: 'chrome',  name: 'Chrome',  hex: '#e2e8f0', blade: [0.94, 0.97, 1.0],  glow: [0.75, 0.92, 1.0],  cost: 260 },
+  { id: 'solar',   name: 'Solar',   hex: '#ffd23f', blade: [1.0, 0.85, 0.24],  glow: [1.0, 0.82, 0.18],  cost: 100 },
+  { id: 'magma',   name: 'Molten',  hex: '#ff521b', blade: [1.0, 0.36, 0.12],  glow: [1.0, 0.44, 0.12],  cost: 140 },
+  { id: 'pink',    name: 'Laser',   hex: '#ff2e88', blade: [1.0, 0.24, 0.62],  glow: [1.0, 0.28, 0.68],  cost: 160 },
+  { id: 'acid',    name: 'Acid',    hex: '#5dff2b', blade: [0.36, 1.0, 0.22],  glow: [0.42, 1.0, 0.24],  cost: 120 },
+  { id: 'chrome',  name: 'Chrome',  hex: '#e2e8f0', blade: [0.94, 0.97, 1.0],  glow: [0.75, 0.92, 1.0],  cost: 200 },
 ];
 
 const CUSTOM_GRIPS = [
   { id: 'default', name: 'Stock',   hex: 'linear-gradient(135deg,#475569,#1e293b)', handle: null, grip: null, cost: 0 },
   { id: 'pink',    name: 'Neon',    hex: '#ff2e7e', handle: [1.0, 0.18, 0.50], grip: [0.16, 0.18, 0.24], cost: 0 },
-  { id: 'gold',    name: 'Gold',    hex: '#ffb800', handle: [1.0, 0.72, 0.08], grip: [0.16, 0.14, 0.12], cost: 100 },
-  { id: 'cyan',    name: 'Ice',     hex: '#00e5ff', handle: [0.06, 0.88, 1.0], grip: [0.90, 0.96, 1.0],  cost: 100 },
-  { id: 'white',   name: 'Pro',     hex: '#f8fafc', handle: [0.96, 0.98, 1.0], grip: [0.22, 0.26, 0.34], cost: 120 },
-  { id: 'dark',    name: 'Ops',     hex: '#334155', handle: [0.20, 0.24, 0.32], grip: [0.08, 0.10, 0.14], cost: 120 },
+  { id: 'gold',    name: 'Gold',    hex: '#ffb800', handle: [1.0, 0.72, 0.08], grip: [0.16, 0.14, 0.12], cost: 80 },
+  { id: 'cyan',    name: 'Ice',     hex: '#00e5ff', handle: [0.06, 0.88, 1.0], grip: [0.90, 0.96, 1.0],  cost: 80 },
+  { id: 'white',   name: 'Pro',     hex: '#f8fafc', handle: [0.96, 0.98, 1.0], grip: [0.22, 0.26, 0.34], cost: 95 },
+  { id: 'dark',    name: 'Ops',     hex: '#334155', handle: [0.20, 0.24, 0.32], grip: [0.08, 0.10, 0.14], cost: 95 },
 ];
 
-// Permanent upgrades bought with banked logs (balanced progression, 4 levels each!)
+// Permanent upgrades bought with banked logs (balanced TTFU <= 1 run, geometric ~2.15x curve!)
 const UPGRADES = [
-  { id: 'power',  icon: '🪓', name: 'Blade Power',   desc: '+1 chop damage vs tough logs',   costs: [110, 260, 560, 1100] },
-  { id: 'tank',   icon: '⛽', name: 'Fuel Tank',     desc: '+20 max fuel per level',         costs: [85, 200, 440, 880] },
-  { id: 'leap',   icon: '🚀', name: 'Leap Reach',    desc: '+1.4 max leap distance',         costs: [95, 230, 490, 960] },
-  { id: 'blade',  icon: '⚡', name: 'Blade Width',   desc: 'Wider cutting blade',            costs: [95, 230, 490, 960] },
-  { id: 'magnet', icon: '🎯', name: 'Pickup Radius', desc: 'Bigger mid-air cut window',      costs: [80, 190, 420, 840] },
-  { id: 'value',  icon: '💰', name: 'Log Value',     desc: '+20% payout per level',          costs: [120, 280, 600, 1200] },
-  { id: 'chain',  icon: '🔥', name: 'Combo Start',   desc: 'Start chain +2, slower decay',   costs: [110, 250, 540, 1060] },
+  { id: 'power',  icon: '🪓', name: 'Blade Power',   desc: '+1 chop damage vs tough logs',   costs: [70, 160, 360, 780] },
+  { id: 'tank',   icon: '⛽', name: 'Fuel Tank',     desc: '+20 max fuel per level',         costs: [55, 130, 290, 620] },
+  { id: 'leap',   icon: '🚀', name: 'Leap Reach',    desc: '+1.4 max leap distance',         costs: [65, 150, 330, 720] },
+  { id: 'blade',  icon: '⚡', name: 'Blade Width',   desc: 'Wider cutting blade',            costs: [65, 150, 330, 720] },
+  { id: 'magnet', icon: '🎯', name: 'Pickup Radius', desc: 'Bigger mid-air cut window',      costs: [55, 125, 280, 600] },
+  { id: 'value',  icon: '💰', name: 'Log Value',     desc: '+15% payout per level',          costs: [80, 180, 400, 860] },
+  { id: 'chain',  icon: '🔥', name: 'Combo Start',   desc: 'Start chain +2, slower decay',   costs: [70, 160, 350, 760] },
 ];
 
 function mulberry32(seed) {
@@ -787,6 +787,153 @@ function generateLevel(levelNum) {
   };
 }
 
+let _sawSvgSeq = 0;
+function buildSawSVG(skin, cls = 'saw-svg') {
+  const uid = 'sw' + (++_sawSvgSeq);
+  const c2h = (a, mul = 1, add = 0) => {
+    const ch = (v) => Math.max(0, Math.min(255, Math.round(v * 255 * mul + add))).toString(16).padStart(2, '0');
+    return '#' + ch(a[0]) + ch(a[1]) + ch(a[2]);
+  };
+  const body = c2h(skin.body);
+  const bodyHi = c2h(skin.body, 1.18, 28);
+  const bodyLo = c2h(skin.body, 0.62);
+  const trim = c2h(skin.trim);
+  const handle = c2h(skin.handle);
+  const grip = c2h(skin.grip);
+  const blade = c2h(skin.blade);
+  const bladeHi = c2h(skin.blade, 1.2, 42);
+  const bladeLo = c2h(skin.blade, 0.68);
+  const accent = c2h(skin.accent);
+  const eye = c2h(skin.eye);
+  const sty = skin.style || 'none';
+  const stroke = '#1a110a';
+
+  // Build sharp razor shark teeth around the guide bar perimeter
+  let teeth = '';
+  for (let i = 0; i < 6; i++) {
+    const x = 66 + i * 9.5;
+    teeth += `<polygon points="${x},36 ${x + 5.5},36 ${x + 4.8},31.2" fill="#eef4fb" stroke="${stroke}" stroke-width="1.05" stroke-linejoin="round"/>`;
+    teeth += `<polygon points="${x + 1},51.8 ${x + 6.5},51.8 ${x + 5.8},56.4" fill="#cdd9e5" stroke="${stroke}" stroke-width="1.05" stroke-linejoin="round"/>`;
+  }
+  // Curved nose sprocket teeth
+  for (const [cx, cy, rot] of [[124.5, 37.5, 35], [127.8, 43.8, 90], [124.5, 50.2, 145]]) {
+    teeth += `<polygon points="0,-2.6 4.4,0 0,2.6" transform="translate(${cx},${cy}) rotate(${rot})" fill="#f1f5f9" stroke="${stroke}" stroke-width="1" stroke-linejoin="round"/>`;
+  }
+
+  // Skin-specific silhouette accessories matching 3D models!
+  let extraBack = '', extraFront = '';
+  if (sty === 'cat') {
+    extraBack = `<polygon points="28,28 33,10 43,24" fill="${body}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><polygon points="32,25 34.5,14.5 40,23" fill="#ff9ec4"/>`
+              + `<polygon points="44,24 50,8 57,24" fill="${body}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><polygon points="46.5,22.5 50.5,13 54.5,22.5" fill="#ff9ec4"/>`;
+    extraFront = `<circle cx="63" cy="56" r="4.6" fill="#ffd23f" stroke="${stroke}" stroke-width="1.6"/><circle cx="61.5" cy="54.6" r="1.3" fill="#fff"/>`;
+  } else if (sty === 'bear') {
+    extraBack = `<circle cx="33" cy="22" r="7.5" fill="${body}" stroke="${stroke}" stroke-width="2"/><circle cx="33" cy="22" r="3.8" fill="#6b3d22"/>`
+              + `<circle cx="52" cy="21" r="7.5" fill="${body}" stroke="${stroke}" stroke-width="2"/><circle cx="52" cy="21" r="3.8" fill="#6b3d22"/>`;
+    extraFront = `<path d="M58,34 L67,34 L67,56 L58,56 Z" fill="#d92626" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  } else if (sty === 'shark' || sty === 'goldshark') {
+    extraBack = `<path d="M35,27 Q44,6 58,10 Q52,19 56,28 Z" fill="${body}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`
+              + (sty === 'goldshark' ? `<path d="M46,12 Q52,11 55,13 L51,23 Z" fill="#fff29e" opacity="0.8"/>` : '');
+    extraFront = `<line x1="46" y1="36" x2="43" y2="49" stroke="${trim}" stroke-width="2.1" stroke-linecap="round"/><line x1="51" y1="36" x2="48" y2="49" stroke="${trim}" stroke-width="2.1" stroke-linecap="round"/>`;
+  } else if (sty === 'viper') {
+    extraBack = `<polygon points="34,27 38,16 42,27" fill="#62ff2e" stroke="${stroke}" stroke-width="1.4"/><polygon points="42,26 47,12 52,26" fill="#c8ff2b" stroke="${stroke}" stroke-width="1.4"/><polygon points="50,26 55,15 60,27" fill="#62ff2e" stroke="${stroke}" stroke-width="1.4"/>`;
+    extraFront = `<line x1="68" y1="38.5" x2="118" y2="38.5" stroke="#5eff2e" stroke-width="2.2" stroke-linecap="round"/><line x1="68" y1="49.5" x2="118" y2="49.5" stroke="#5eff2e" stroke-width="2.2" stroke-linecap="round"/>`
+               + `<polygon points="62,48 67,61 60,54" fill="#f7fde6" stroke="${stroke}" stroke-width="1.2"/>`;
+  } else if (sty === 'crown') {
+    extraBack = `<path d="M32,26 L31,11 L40,18 L46,8 L52,18 L60,11 L58,26 Z" fill="#ffd23f" stroke="${stroke}" stroke-width="1.9" stroke-linejoin="round"/>`
+              + `<circle cx="38" cy="21" r="2.2" fill="#ff3b6b"/><circle cx="46" cy="21" r="2.4" fill="#38bdf8"/><circle cx="53.5" cy="21" r="2.2" fill="#34d399"/>`;
+  } else if (sty === 'punk') {
+    extraBack = `<polygon points="30,27 31,11 38,26" fill="#ff2e93" stroke="${stroke}" stroke-width="1.3"/><polygon points="37,26 40,7 46,26" fill="#34ff8a" stroke="${stroke}" stroke-width="1.3"/><polygon points="45,26 50,9 55,26" fill="#38e8ff" stroke="${stroke}" stroke-width="1.3"/><polygon points="53,27 59,13 62,27" fill="#ff2e93" stroke="${stroke}" stroke-width="1.3"/>`;
+  } else if (sty === 'demon' || sty === 'dragon') {
+    extraBack = `<path d="M34,26 Q26,12 18,9 Q28,16 39,23 Z" fill="#231414" stroke="${stroke}" stroke-width="1.6"/>`
+              + `<path d="M46,25 Q48,10 61,6 Q56,16 55,25 Z" fill="#ff7315" stroke="${stroke}" stroke-width="1.6"/>`;
+    extraFront = `<path d="M33,44 L44,37 L49,49" fill="none" stroke="#ff941a" stroke-width="2.2" stroke-linecap="round"/>`;
+  } else if (sty === 'robot') {
+    extraBack = `<line x1="34" y1="26" x2="29" y2="10" stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round"/><circle cx="29" cy="10" r="3" fill="#38f2ff" stroke="${stroke}" stroke-width="1.2"/>`
+              + `<rect x="40" y="19" width="16" height="8" rx="2" fill="#475569" stroke="${stroke}" stroke-width="1.6"/>`;
+  } else if (sty === 'ufo') {
+    extraBack = `<path d="M34,26 A13,12 0 0,1 59,26 Z" fill="#38f2ff" fill-opacity="0.88" stroke="${stroke}" stroke-width="1.8"/>`;
+    extraFront = `<ellipse cx="46" cy="43" rx="34" ry="7" fill="none" stroke="#38f2ff" stroke-width="2.4" transform="rotate(-14 46 43)" opacity="0.85"/>`;
+  } else if (sty === 'halo') {
+    extraBack = `<ellipse cx="46" cy="11" rx="16" ry="4.5" fill="none" stroke="#ffe066" stroke-width="3.2"/><ellipse cx="46" cy="11" rx="16" ry="4.5" fill="none" stroke="#fff9d2" stroke-width="1.2"/>`
+              + `<path d="M29,34 L8,21 L18,35 L10,41 L26,45 Z" fill="#fffdf5" stroke="#d4af37" stroke-width="1.6" stroke-linejoin="round"/>`;
+  } else if (sty === 'rocket') {
+    extraBack = `<polygon points="24,33 10,24 14,42 28,42" fill="${accent}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>`
+              + `<polygon points="10,44 2,40 8,50 2,54 12,51" fill="#38e8ff" opacity="0.9"/>`;
+  }
+
+  return `<svg class="${cls}" viewBox="0 0 136 74" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="${uid}-b" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${bodyHi}"/>
+        <stop offset="52%" stop-color="${body}"/>
+        <stop offset="100%" stop-color="${bodyLo}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-bar" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${bladeHi}"/>
+        <stop offset="50%" stop-color="${blade}"/>
+        <stop offset="100%" stop-color="${bladeLo}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-barRim" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f1f5f9"/>
+        <stop offset="50%" stop-color="#a8b6c7"/>
+        <stop offset="100%" stop-color="#64748b"/>
+      </linearGradient>
+    </defs>
+    <!-- Ground shadow -->
+    <ellipse cx="66" cy="67" rx="48" ry="4.2" fill="rgba(0,0,0,0.34)"/>
+    <!-- Slight dynamic hero tilt -->
+    <g transform="rotate(-7 68 40)">
+      <!-- Rear ergonomic throttle grip -->
+      <path d="M29,34 L12,34 Q6,34 6,41 L6,51 Q6,56 12,56 L30,56" fill="none" stroke="${stroke}" stroke-width="8.5" stroke-linejoin="round"/>
+      <path d="M29,34 L12,34 Q6,34 6,41 L6,51 Q6,56 12,56 L30,56" fill="none" stroke="${grip}" stroke-width="4.8" stroke-linejoin="round"/>
+      <path d="M12,35.5 L24,35.5" stroke="#fff" stroke-opacity="0.3" stroke-width="1.3" stroke-linecap="round"/>
+
+      <!-- Guide bar + razor shark teeth -->
+      ${teeth}
+      <path d="M62,34.5 L118,35.5 A8.5,8.5 0 0,1 118,52.5 L62,53.5 Z" fill="url(#${uid}-barRim)" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M66,38.5 L115,39 A4.8,4.8 0 0,1 115,49 L66,49.5 Z" fill="url(#${uid}-bar)"/>
+      <line x1="72" y1="44" x2="110" y2="44" stroke="${stroke}" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="118.5" cy="44" r="3.8" fill="${trim}" stroke="${stroke}" stroke-width="1.4"/>
+      <circle cx="118.5" cy="44" r="1.4" fill="${accent}"/>
+      <circle cx="72" cy="44" r="1.3" fill="${stroke}" opacity="0.7"/>
+      <circle cx="80" cy="44" r="1.3" fill="${stroke}" opacity="0.7"/>
+
+      <!-- Skin back accessories -->
+      ${extraBack}
+
+      <!-- Lower gunmetal crankcase skid plate -->
+      <rect x="26" y="49" width="38" height="10" rx="4" fill="${trim}" stroke="${stroke}" stroke-width="2.2"/>
+      <!-- Sculpted main motor chassis -->
+      <path d="M24,35 Q26,24 41,23 L58,24 Q66,25 66,35 L66,51 Q66,56 59,56 L31,56 Q24,56 24,49 Z" fill="url(#${uid}-b)" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+      <!-- Glossy top bevel highlight -->
+      <path d="M31,27.5 Q42,25.5 57,26.8" stroke="#fff" stroke-opacity="0.48" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Side recessed starter recoil panel & vent slats -->
+      <rect x="29" y="34" width="21" height="17" rx="4" fill="${trim}" stroke="${stroke}" stroke-width="1.6"/>
+      <line x1="33" y1="38.5" x2="46" y2="38.5" stroke="#0d0805" stroke-width="2" stroke-linecap="round"/>
+      <line x1="33" y1="42.5" x2="46" y2="42.5" stroke="#0d0805" stroke-width="2" stroke-linecap="round"/>
+      <line x1="33" y1="46.5" x2="46" y2="46.5" stroke="#0d0805" stroke-width="2" stroke-linecap="round"/>
+      <!-- Brass fuel cap -->
+      <rect x="33" y="21" width="9" height="4.5" rx="2" fill="${accent}" stroke="${stroke}" stroke-width="1.5"/>
+      <!-- Chain-brake hand guard -->
+      <path d="M58,24 L62,13 L66,14 L63,25 Z" fill="${trim}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+      <!-- Fierce glowing optic eye visor -->
+      <path d="M52,33 L62.5,35.5 L62.5,43.5 L52,43.5 Z" fill="#120b07" stroke="${stroke}" stroke-width="1.3"/>
+      <polygon points="53.5,36.2 61.5,37.8 61.5,41.6 53.5,41.6" fill="${eye}"/>
+      <rect x="58" y="38.3" width="2.5" height="1.6" rx="0.5" fill="#fff"/>
+      <!-- Wrap-around front steel handle arch -->
+      <path d="M40,26 L44,17 Q49,15 55,18 L57,54" fill="none" stroke="${stroke}" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M40,26 L44,17 Q49,15 55,18 L57,54" fill="none" stroke="${handle}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M44.5,17.8 Q49.5,16.5 53.5,19" stroke="#fff" stroke-opacity="0.52" stroke-width="1.3" stroke-linecap="round"/>
+      <!-- Skin front accessories -->
+      ${extraFront}
+      <!-- Side bolts -->
+      <circle cx="31" cy="31" r="1.4" fill="#e2e8f0" stroke="${stroke}" stroke-width="0.9"/>
+      <circle cx="51" cy="52" r="1.4" fill="#e2e8f0" stroke="${stroke}" stroke-width="0.9"/>
+    </g>
+  </svg>`;
+}
+window.buildSawSVG = buildSawSVG;
+
 window.GameData = {
   BIOMES,
   BIOME_ORDER, WORLD_SIZE, WORLD_INFO, biomeKeyForLevel,
@@ -797,4 +944,5 @@ window.GameData = {
   CUSTOM_GRIPS,
   UPGRADES,
   generateLevel,
+  buildSawSVG,
 };

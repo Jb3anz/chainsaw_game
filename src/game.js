@@ -48,24 +48,34 @@
       this.shakeY = 0;
 
       // Player chainsaw state: snappy yet clearly readable heroic arc with angular spin & squash/stretch!
-      const GRAV = 42.0;
+      const GRAV = 31.5;
       this.GRAV = GRAV;
       this.slowMo = 1.0;
       this.saw = {
         x: 0, y: 0.72, z: -1.5,
         vx: 0, vy: 0, vz: 0,
-        rx: -Math.PI / 2, ry: Math.PI - 0.26, rz: 0,
+        rx: -Math.PI / 2, ry: Math.PI - 0.58, rz: 0,
         angVelX: 0,
         flightT: 0,
         flightDur: 1,
+        launchFromStand: true,
         launchRx: -Math.PI / 2,
-        launchRy: Math.PI - 0.26,
-        landYaw: 0,
-        targetFlipRx: -Math.PI * 2,
+        launchRy: Math.PI - 0.58,
+        landYaw: Math.PI - 0.58,
+        targetFlipRx: -Math.PI / 2 - Math.PI * 2,
+        flipCount: 1,
+        flipWhooshIdx: 0,
+        jumpStyle: 'front',
+        jumpCutType: 'clean',
+        rollTurns: 0,
+        yawTurns: 0,
+        landWobble: 0,
+        landWobbleVel: 0,
         groundY: 0.72,
         // Post-landing kinetic slide!
         slideVx: 0,
         slideVz: 0,
+        hopVy: 0,
         bouncesLeft: 0,
         // Elastic squash/stretch springs
         sqX: 1, sqY: 1, sqZ: 1,
@@ -108,13 +118,20 @@
       this.runMaxChain = 0;
       this._frenzyBanner = false;
       this.boost = 0;
+      this.cutZoom = 0;
       this.failKind = 'stump';
       this.punch = { x: 0, y: 0, z: 0, fov: 0 };
+      this.camRoll = 0;
+      this.camRollKick = 0;
+      this.impactFlash = 0;
+      this.bursts = [];
+      this.impactFlashEl = document.getElementById('impact-flash');
+      this.aimVignetteEl = document.getElementById('aim-vignette');
       this.paused = false;
       this.contextLost = false;
       this.acc = 0;
       this.inputLockUntil = 0;
-      this.customYaw = Math.PI - 0.52;
+      this.customYaw = -1.16;
       this.customDragging = false;
       this.customDragX = 0;
       this.customPointerId = null;
@@ -167,24 +184,48 @@
 
     _initSawGeo() {
       const e = this.engine;
+      // Sleek sculpted pro-racing chainsaw silhouettes (local frame: -Z front/blade, +Z rear/handle, +Y top)
+      const bodyPts = [
+        [-0.70, -0.24], [-0.72, 0.06], [-0.56, 0.30], [-0.28, 0.44],
+        [0.08, 0.46],  [0.36, 0.36],  [0.58, 0.18],  [0.64, -0.06],
+        [0.54, -0.28], [0.22, -0.34], [-0.36, -0.34],
+      ];
+      const cowlPts = [
+        [-0.50, 0.24], [-0.26, 0.48], [0.10, 0.52], [0.36, 0.42],
+        [0.44, 0.24],  [-0.44, 0.20],
+      ];
+      const skirtPts = [
+        [-0.64, -0.22], [0.52, -0.22], [0.46, -0.40], [-0.56, -0.40],
+      ];
+      // Tapered armored steel guide bar: exact root (-0.58) to nose (-2.52) matching BLADE_TIP_L = 3.05!
+      const barPts = [
+        [-0.58, -0.30], [-0.58, 0.30], [-1.52, 0.275], [-2.52, 0.235],
+        [-2.52, -0.235], [-1.52, -0.275],
+      ];
+      const insetPts = [
+        [-0.72, -0.13], [-0.72, 0.13], [-1.52, 0.11], [-2.36, 0.085],
+        [-2.36, -0.085], [-1.52, -0.11],
+      ];
       this.sg = {
-        body:   e.makeRoundBox(0.92, 0.78, 1.18, 0.14),
-        cowl:   e.makeRoundBox(0.76, 0.34, 0.94, 0.10),
-        skirt:  e.makeRoundBox(0.98, 0.24, 1.24, 0.08),
-        panel:  e.makeRoundBox(0.11, 0.62, 0.68, 0.045),
-        plate:  e.makeRoundBox(0.08, 0.56, 0.48, 0.035),
-        slot:   e.makeRoundBox(0.12, 0.055, 0.44, 0.02),
-        cover:  e.makeRoundBox(0.56, 0.12, 0.46, 0.05),
-        cap:    e.makeRoundBox(0.22, 0.10, 0.22, 0.04),
-        dash:   e.makeRoundBox(0.07, 0.045, 0.22, 0.015),
-        conn:   e.makeRoundBox(0.26, 0.58, 0.34, 0.06),
-        guard:  e.makeRoundBox(0.78, 0.46, 0.10, 0.03),
-        bar:    e.makeRoundBox(0.14, 0.50, 1.98, 0.06),
-        inset:  e.makeRoundBox(0.165, 0.22, 1.62, 0.04),
+        body:   e.makeExtrude(bodyPts,  0.25, 0.075, 0.80),
+        cowl:   e.makeExtrude(cowlPts,  0.19, 0.055, 0.78),
+        skirt:  e.makeExtrude(skirtPts, 0.23, 0.055, 0.82),
+        panel:  e.makeRoundBox(0.08, 0.52, 0.58, 0.035),
+        plate:  e.makeRoundBox(0.06, 0.38, 0.42, 0.025),
+        slot:   e.makeRoundBox(0.09, 0.042, 0.38, 0.015),
+        cover:  e.makeRoundBox(0.46, 0.10, 0.40, 0.04),
+        cap:    e.makeRoundBox(0.18, 0.08, 0.18, 0.03),
+        dash:   e.makeRoundBox(0.055, 0.038, 0.22, 0.012),
+        conn:   e.makeRoundBox(0.24, 0.56, 0.34, 0.06),
+        guard:  e.makeRoundBox(0.62, 0.40, 0.08, 0.025),
+        bar:    e.makeExtrude(barPts,   0.046, 0.020, 0.84),
+        inset:  e.makeExtrude(insetPts, 0.054, 0.014, 0.86),
         tooth:  e.geo.sharkTooth,
-        arch:   e.makeTube([[0,.30,-.44],[0,.66,-.40],[0,.84,-.18],[0,.84,.12],[0,.70,.36],[0,.36,.44]], 0.068),
-        grip1:  e.makeTube([[0,.30,.42],[0,.50,.68],[0,.52,1.02],[0,.38,1.26],[0,.16,1.34]], 0.072),
-        grip2:  e.makeTube([[0,.16,1.34],[0,-.12,1.32],[0,-.32,1.14],[0,-.36,.82],[0,-.30,.42]], 0.082),
+        // Low-slung forward-raked wrap handle hugging the sculpted cowl cleanly
+        arch:   e.makeTube([[0,.24,-.48],[0,.60,-.42],[0,.70,-.14],[0,.66,.16],[0,.46,.32],[0,.24,.36]], 0.056),
+        // Ergonomic swept pistol grip flowing straight out of the tapered tail
+        grip1:  e.makeTube([[0,.24,.44],[0,.36,.74],[0,.34,1.06],[0,.18,1.26],[0,.02,1.28]], 0.060),
+        grip2:  e.makeTube([[0,.02,1.28],[0,-.20,1.20],[0,-.32,.96],[0,-.32,.66],[0,-.22,.40]], 0.066),
       };
     }
 
@@ -209,6 +250,10 @@
         fireGlow: eng.createTexture(T.createGlowTexture('rgba(255,248,195,1)', 'rgba(255,152,38,0.62)'), false),
         ringFx: eng.createTexture(T.createRingTexture('#ffe45e'), false),
         ringFxGold: eng.createTexture(T.createRingTexture('#ffad24'), false),
+        starburst: eng.createTexture(T.createStarburstTexture(), false),
+        slashArc: eng.createTexture(T.createSlashArcTexture(), false),
+        ribbon: eng.createTexture(T.createRibbonTexture(), false),
+        sparkStreak: eng.createTexture(T.createSparkStreakTexture(), false),
         bonusPads: {},
         ringWhite: eng.createTexture(T.createRingTexture('#ffffff'), false),
         boostPad: eng.createTexture(T.createBoostPadTexture(), true),
@@ -303,8 +348,8 @@
     maxRange() { return 19.5 + 1.4 * this.upg('leap'); }
     powerDmg() { return 1 + this.upg('power'); }
     chainWindow() { return 2.8 + 0.35 * this.upg('chain'); }
-    leapCost(range) { return (9 + range * 0.45) * (this.level && this.level.levelNum === 1 ? 0.55 : 1); }
-    _chainMult() { return Math.min(4, 1 + Math.floor(this.chain / 5)); }
+    leapCost(range) { return this.furyTimer > 0 ? 0 : (9 + range * 0.45) * (this.level && this.level.levelNum === 1 ? 0.55 : 1); }
+    _chainMult() { return Math.min(4, 1 + Math.floor(this.chain / 5)) * (this.furyTimer > 0 ? 2 : 1); }
 
     // Position of a log at an arbitrary absolute time (also used to PREDICT logs in the aim preview)
     _logPos(l, time, out) {
@@ -318,11 +363,11 @@
     // One hit rule for flight AND slide. Sliding sits on the ground, so its window is shifted
     // upwards (the blade stands up from the ground); flying is symmetric around the saw.
     _hits(l, sx, sy, sz, sliding) {
-      const pad = 0.12 * this.upg('magnet');
+      const pad = 0.12 * this.upg('magnet') + (this.furyTimer > 0 ? 0.52 : 0);
       if (Math.abs(sz - l.z) >= 1.22 + pad) return false;
-      if (Math.abs(sx - l.x) >= l.len * (0.60 + 0.08 * this.upg('blade'))) return false;
+      if (Math.abs(sx - l.x) >= l.len * (0.60 + 0.08 * this.upg('blade') + (this.furyTimer > 0 ? 0.16 : 0))) return false;
       const dy = l.y - sy;
-      return sliding ? (dy > -(1.32 + pad) && dy < 1.5 + pad) : Math.abs(dy) < 1.32 + pad;
+      return sliding ? (dy > -(1.32 + pad) && dy < 2.15 + pad) : Math.abs(dy) < 1.32 + pad;
     }
 
     _gapAt(x, z) {
@@ -434,6 +479,8 @@
         chainVal: document.getElementById('chain-val'),
         chainMult: document.getElementById('chain-mult'),
         chainFill: document.getElementById('chain-fill'),
+        furyWrap: document.getElementById('fury-wrap'),
+        furyFill: document.getElementById('fury-fill'),
         aimReadout: document.getElementById('aim-readout'),
         tierPips: document.getElementById('tier-pips'),
         tierNeed: document.getElementById('tier-need'),
@@ -479,7 +526,7 @@
       this.ui.winModal.classList.add('hidden');
       this.ui.menuBtn.classList.remove('hidden');
       this.paused = false;
-      this.customYaw = Math.PI - 0.52;
+      this.customYaw = -1.16;
       this.customDragging = false;
       this.customTab = tab || this.customTab || 'skin';
       this.state = 'customize';
@@ -792,7 +839,9 @@
         sound.unlock();
         sound.playClick();
         try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
-        this.openMap();
+        this.save.level = Math.min(this.save.level, this.save.maxLevel);
+        this.loadLevel(this.save.level);
+        this.startPlay();
       });
       this.ui.mapBackBtn.addEventListener('click', () => { sound.unlock(); sound.playClick(); this.closeMap(); });
       this.ui.mapPlayBtn.addEventListener('click', () => {
@@ -974,8 +1023,16 @@
           this.canvas.setPointerCapture(e.pointerId);
           this.aim.airPointerId = e.pointerId;
           this.aim.airStartX = e.clientX;
+          this.aim.airStartY = e.clientY;
           this.aim.airSlamPending = true;
           this.aim.airDownAt = performance.now();
+          // Late-flight input buffering so the next aim begins the instant you land!
+          const fp = clamp(this.saw.flightT / Math.max(0.25, this.saw.flightDur), 0, 1);
+          if (fp >= 0.72) {
+            this.bufferedAim = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
+          } else {
+            this.bufferedAim = null;
+          }
           return;
         }
         if (this.state !== 'ready' && this.state !== 'sliding') return;
@@ -1013,6 +1070,10 @@
           if (Math.abs(dxPx) > 10) this.aim.airSlamPending = false;
           this.saw.vx = clamp(this.saw.vx + (dxPx / w) * 32 * 0.08, -11, 11);
           this.aim.airStartX = e.clientX;
+          if (this.bufferedAim && this.bufferedAim.pointerId === e.pointerId) {
+            this.bufferedAim.x = e.clientX;
+            this.bufferedAim.y = e.clientY;
+          }
           return;
         }
         if (this.state !== 'aiming' || !this.aim.active || e.pointerId !== this.aim.pointerId) return;
@@ -1040,6 +1101,7 @@
           }
           this.aim.airPointerId = null;
           this.aim.airSlamPending = false;
+          this.bufferedAim = null;
           return;
         }
         if (this.state !== 'aiming' || !this.aim.active) return;
@@ -1162,10 +1224,11 @@
         const progressHtml = (!owned && !reqMet && req && (skin.src || 'shop') === 'shop')
           ? `<div class="skin-prog"><i style="width:${pct}%"></i></div><div class="skin-prog-txt">${Math.min(have, req.n)}/${req.n}</div>`
           : '';
+        const artHtml = window.buildSawSVG
+          ? window.buildSawSVG(skin, 'saw-svg')
+          : `<div class="skin-swatch" style="--shell:${rgb(skin.body)};--trim:${rgb(skin.trim)};--handle:${rgb(skin.handle)};--blade:${rgb(skin.blade)};--cap:${rgb(skin.accent)}"><span class="sw-handle"></span><span class="sw-body"></span><span class="sw-bar"></span><span class="sw-eye"></span><span class="sw-cap"></span></div>`;
         card.innerHTML = `
-          <div class="skin-swatch" style="--shell:${rgb(skin.body)};--trim:${rgb(skin.trim)};--handle:${rgb(skin.handle)};--blade:${rgb(skin.blade)};--cap:${rgb(skin.accent)}">
-            <span class="sw-handle"></span><span class="sw-body"></span><span class="sw-bar"></span><span class="sw-eye"></span><span class="sw-cap"></span>
-          </div>
+          <div class="skin-art-wrap">${artHtml}</div>
           <div class="skin-name">${skin.name}</div>
           <div class="skin-status">${status}</div>
           ${progressHtml}
@@ -1247,6 +1310,7 @@
       this.logsCut = 0;
       this.runMaxChain = 0;
       this.boost = 0;
+      this.cutZoom = 0;
       this.streaks = [];
       this._updateWarp(0);
       this.fuel = this.maxFuel();
@@ -1266,6 +1330,14 @@
       this.debris = [];
       this.particles = [];
       this.rings = [];
+      this.slashes = [];
+      this.bursts = [];
+      this.impactFlash = 0;
+      this.camRoll = 0;
+      this.camRollKick = 0;
+      this.fury = 0;
+      this.furyTimer = 0;
+      this.bufferedAim = null;
       this.bonusState = null;
       this.popupLayer.innerHTML = '';
 
@@ -1308,17 +1380,26 @@
       this.saw.flightT = 0;
       this.saw.flightDur = 1;
       this.saw.rx = -Math.PI / 2;
-      this.saw.ry = Math.PI - 0.26;
+      this.saw.ry = Math.PI - 0.58;
       this.saw.rz = 0;
       this.saw.launchRx = -Math.PI / 2;
-      this.saw.launchRy = Math.PI - 0.26;
-      this.saw.landYaw = 0;
-      this.saw.targetFlipRx = -Math.PI * 2;
+      this.saw.launchRy = Math.PI - 0.58;
+      this.saw.landYaw = Math.PI - 0.58;
+      this.saw.targetFlipRx = -Math.PI / 2 - Math.PI * 2;
+      this.saw.flipCount = 1;
+      this.saw.flipWhooshIdx = 0;
+      this.saw.jumpStyle = 'front';
+      this.saw.jumpCutType = 'clean';
+      this.saw.rollTurns = 0;
+      this.saw.yawTurns = 0;
+      this.saw.landWobble = 0;
+      this.saw.landWobbleVel = 0;
       this.gateFade = 1;
       this.standU = 1;
       this.sawHidden = false;
       this.saw.slideVx = 0;
       this.saw.slideVz = 0;
+      this.saw.hopVy = 0;
       this.saw.slideTimer = 0;
       this.saw.sqX = 1; this.saw.sqY = 1; this.saw.sqZ = 1;
       this.saw.sqVx = 0; this.saw.sqVy = 0; this.saw.sqVz = 0;
@@ -1464,10 +1545,19 @@
         ui.chainVal.textContent = this.chain;
         const m = this._chainMult();
         ui.chainMult.textContent = m > 1 ? `x${m}` : '';
-        const frac = (this.state === 'flying' || this.state === 'sliding') ? clamp(this.chainTimer / this.chainWindow(), 0, 1) : 1;
+        const inMotion = this.state === 'flying' || this.state === 'sliding';
+        const frac = inMotion ? clamp(this.chainTimer / this.chainWindow(), 0, 1) : 1;
         ui.chainFill.style.width = `${(frac * 100).toFixed(0)}%`;
+        ui.chainHud.classList.toggle('urgent', inMotion && this.chainTimer < 0.95 && this.furyTimer <= 0);
       } else {
         ui.chainHud.classList.add('hidden');
+        ui.chainHud.classList.remove('urgent');
+      }
+      if (ui.furyWrap && ui.furyFill) {
+        const furyActive = this.furyTimer > 0;
+        const furyPct = furyActive ? clamp(this.furyTimer / 4.5, 0, 1) : clamp((this.fury || 0) / 100, 0, 1);
+        ui.furyFill.style.width = `${(furyPct * 100).toFixed(1)}%`;
+        ui.furyWrap.classList.toggle('active', furyActive);
       }
 
       // The aim tag floats at the landing ring; the leap's fuel cost previews as a ghost on the bar
@@ -1532,8 +1622,8 @@
     _solveBallistics(startX, startY, startZ, targetX, targetZ) {
       const G = this.GRAV;
       const dist = Math.hypot(targetX - startX, targetZ - startZ);
-      // Bold, readable sweeping arc vaulted into open sky so you see the full chainsaw flip & swing!
-      const apexY = clamp(2.55 + dist * 0.105, 2.75, 4.35);
+      // Buoyant, heroic elastic arc vaulted high into open sky so jumps feel huge and juicy!
+      const apexY = clamp(2.85 + dist * 0.115, 3.05, 4.75);
       const vyUp = Math.sqrt(Math.max(0.5, 2 * G * Math.max(0.5, apexY - startY)));
       const tUp = vyUp / G;
       const tDown = Math.sqrt(Math.max(0.1, 2 * Math.max(0.5, apexY - this.saw.groundY) / G));
@@ -1590,10 +1680,12 @@
       const ball = this._solveBallistics(this.saw.x, this.saw.y, this.saw.z, tx, tz);
       this.aim.ball = ball;
 
-      // Predict shot damage from Blade Power upgrade + Power Slash + Fever bonus!
+      // Predict shot damage from Blade Power upgrade + Power Slash + Fever + Fury!
       const isPower = !!this.aim.power;
+      const isPerfect = isPower && this.aim.charge <= 0.80;
+      const isFury = this.furyTimer > 0;
       const feverDmg = this.chain >= 6 ? 1 : 0;
-      const predDmg = this.powerDmg() + (isPower ? 1 : 0) + feverDmg;
+      const predDmg = this.powerDmg() + (isPower ? 1 : 0) + (isPerfect ? 1 : 0) + feverDmg + (isFury ? 2 : 0);
 
       const logs = this.level.logs;
       const tmp = this._tmpPos;
@@ -1637,9 +1729,9 @@
       this.aim.count = targets.size;
 
       const n = targets.size;
-      this.aim.tone = this.aim.danger ? 'red' : n === 0 ? 'red' : isPower ? 'gold' : willCrackOnly ? 'cyan' : n >= 3 ? 'gold' : 'green';
+      this.aim.tone = this.aim.danger ? 'red' : n === 0 ? 'red' : (isFury || isPerfect) ? 'gold' : isPower ? 'gold' : willCrackOnly ? 'cyan' : n >= 3 ? 'gold' : 'green';
       this.aim.cost = this.leapCost(this.aim.range);
-      const label = this.aim.danger ? 'DANGER' : n === 0 ? 'MISS' : isPower ? `PWR ×${n}` : willCrackOnly ? `CHIP ×${n}` : `×${n}`;
+      const label = this.aim.danger ? 'DANGER' : n === 0 ? 'MISS' : isFury ? `FURY ×${n}` : isPerfect ? `PERF ×${n}` : isPower ? `PWR ×${n}` : willCrackOnly ? `CHIP ×${n}` : `×${n}`;
       this._setReadout(label, this.aim.tone);
       if (this.state === 'aiming') {
         const frac = clamp((this.aim.range - 6.5) / (this.maxRange() - 6.5), 0, 1);
@@ -1658,17 +1750,58 @@
       this.saw.vz = b.vz;
       this.saw.slideVx = 0;
       this.saw.slideVz = 0;
+      this.saw.hopVy = 0;
       this.saw.flightT = 0;
       this.saw.flightDur = Math.max(0.32, b.totalT);
-      this.saw.launchFromStand = this.standU > 0.45;
-      this.saw.launchRx = lerp(0.04, -Math.PI / 2, this.standU);
+      this.saw.launchFromStand = true;
+      this.saw.launchRx = this.saw.rx;
       this.saw.launchRy = this.saw.ry;
-      this.saw.landYaw = Math.atan2(-b.vx, -b.vz) * 0.26;
-      this.saw.targetFlipRx = -Math.PI * 2;
+      // Show a crisp 3/4 side silhouette of the spinning blade during the flip and land standing upright on the tip!
+      this.saw.landYaw = Math.PI - 0.58 + clamp(Math.atan2(-b.vx, -b.vz) * 0.25, -0.35, 0.35);
+      // Dynamic per-jump roll + cut variety: every jump gets ONE signature roll & cut style locked across the whole jump!
+      this._jumpCount = (this._jumpCount || 0) + 1;
+      const aimSide = Math.abs(this.aim.dx);
+      const cutCycle = [
+        { style: 'front',     cut: 'clean',    label: 'CLEAN SLASH' },
+        { style: 'backflip',  cut: 'vertical', label: 'CLEAVE DROP!' },
+        { style: 'corkscrew', cut: 'cross',    label: 'X-CUT ROLL!' },
+        { style: 'double',    cut: 'crit',     label: 'CRIT FLIP!' },
+        { style: 'helix',     cut: 'tornado',  label: 'TORNADO SHRED!' },
+      ];
+      let picked = cutCycle[(this._jumpCount - 1) % cutCycle.length];
+      if (this.furyTimer > 0) {
+        picked = cutCycle[4]; // helix / tornado
+      } else if (this.aim.power) {
+        picked = this._jumpCount % 2 === 0 ? cutCycle[4] : aimSide >= 1.2 ? cutCycle[2] : cutCycle[3];
+      } else if (aimSide >= 1.35) {
+        picked = cutCycle[2]; // corkscrew / cross
+      }
+      // Guarantee consecutive jumps never repeat the exact same cut style when cycling normally
+      if (this.furyTimer <= 0 && picked.cut === this._lastJumpCut && !this.aim.power) {
+        picked = cutCycle[(cutCycle.indexOf(picked) + 1) % cutCycle.length];
+      }
+      const jumpStyle = picked.style;
+      const jumpCutType = picked.cut;
+      this._lastJumpCut = jumpCutType;
+      let flipTurns = jumpStyle === 'double' ? 2 : 1;
+      let rollTurns = jumpStyle === 'corkscrew' ? (this.aim.dx >= 0 ? -1 : 1) : 0;
+      let yawTurns = jumpStyle === 'helix' ? (this.aim.dx >= 0 ? -1 : 1) : 0;
+      let flipDir = jumpStyle === 'backflip' ? 1 : -1;
+      const doubleFlip = flipTurns >= 2 || jumpStyle === 'helix';
+      this.saw.jumpStyle = jumpStyle;
+      this.saw.jumpCutType = jumpCutType;
+      this.saw.flipCount = flipTurns;
+      this.saw.rollTurns = rollTurns;
+      this.saw.yawTurns = yawTurns;
+      this.saw.flipWhooshIdx = 0;
+      this.saw.targetFlipRx = -Math.PI / 2 + flipDir * Math.PI * 2 * flipTurns;
+      this.saw.landWobble = 0;
+      this.saw.landWobbleVel = 0;
       this.saw.angVelX = 0;
       this.saw.bouncesLeft = 0;
       this.saw.slamming = false;
       this.saw.powerSlash = !!this.aim.power;
+      this.saw.perfectSlash = !!this.aim.power && this.aim.charge <= 0.80;
       this.slowMo = 1.0;
       this.leapCombo = 0;
       for (const st of this.level.stumps) { st.minD = 99; st.passed = false; }
@@ -1678,19 +1811,83 @@
       this.aim.fromSlide = false;
       this.aim.charge = 0;
       this.aim.power = false;
+      this.bufferedAim = null;
       this.ui.hint.classList.add('hidden');
       this._clearAimMarks();
       this._setReadout();
-      this._impulseSquash(this.saw.powerSlash ? 0.72 : 0.80, this.saw.powerSlash ? 1.42 : 1.30, 0.84);
-      sound.playLaunch(this.saw.powerSlash ? 1.0 : clamp(this.aim.range / 18, 0.25, 1));
-      sound.setEngineIntensity(this.saw.powerSlash ? 1.25 : 1.05);
+      this._impulseSquash(this.saw.powerSlash ? 0.58 : 0.65, this.saw.powerSlash ? 1.66 : 1.54, this.saw.powerSlash ? 0.66 : 0.72);
+      sound.playLaunch(this.saw.powerSlash ? 1.0 : clamp(this.aim.range / 18, 0.25, 1), { doubleFlip, fury: this.furyTimer > 0 });
+      sound.setEngineIntensity(this.saw.powerSlash || this.furyTimer > 0 ? 1.28 : 1.05);
       this._spawnDustBurst(this.saw.x, 0.16, this.saw.z, this.saw.powerSlash ? 16 : 9, this.saw.powerSlash ? [1.0, 0.86, 0.32] : [0.92, 0.82, 0.68]);
-      if (this.saw.powerSlash) {
+      if (this.saw.perfectSlash) {
+        sound.playPerfectLaunch && sound.playPerfectLaunch();
+        this._spawnBladeSparks(this.saw.x, this.saw.y + 0.3, this.saw.z, 24);
+        this.rings.push({ x: this.saw.x, y: this.saw.y + 0.22, z: this.saw.z, size: 1.0, maxSize: 4.4, life: 0.32, maxLife: 0.32, golden: true });
+        this.punch.fov += 4.2;
+        this._showComboBanner(`PERFECT · ${picked.label}`, true);
+      } else if (this.saw.powerSlash) {
         this._spawnBladeSparks(this.saw.x, this.saw.y + 0.3, this.saw.z, 18);
         this.punch.fov += 3.2;
-        this._showComboBanner('POWER SLASH!', true);
+        this._showComboBanner(`POWER · ${picked.label}`, true);
+      } else if (jumpCutType !== 'clean') {
+        this._showComboBanner(picked.label, jumpCutType === 'tornado' || jumpCutType === 'crit');
       }
-      this._spawnPopup(this.saw.x, this.saw.y + 2.3, this.saw.z, `-${Math.round(cost)} FUEL`, 'fuel');
+      if (cost > 0) this._spawnPopup(this.saw.x, this.saw.y + 2.3, this.saw.z, `-${Math.round(cost)} FUEL`, 'fuel');
+      else this._spawnPopup(this.saw.x, this.saw.y + 2.3, this.saw.z, 'FREE FURY!', 'gold');
+    }
+
+    _addFury(amount) {
+      if (this.furyTimer > 0 || this.state === 'bonus' || this.state === 'complete' || this.state === 'failed') return;
+      this.fury = Math.min(100, (this.fury || 0) + amount);
+      if (this.fury >= 100) {
+        this.fury = 0;
+        this.furyTimer = 4.5;
+        this.boost = Math.max(this.boost, 1.35);
+        this.hitstop = Math.max(this.hitstop, 0.05);
+        this.shakeMag = Math.max(this.shakeMag, 0.46);
+        this.punch.fov += 5.5;
+        this._triggerImpactFlash(0.68);
+        this.rings.push({ x: this.saw.x, y: this.saw.y + 0.25, z: this.saw.z, size: 1.2, maxSize: 8.5, life: 0.45, maxLife: 0.45, golden: true });
+        this._spawnBladeSparks(this.saw.x, this.saw.y + 0.35, this.saw.z, 34);
+        sound.playFuryStart && sound.playFuryStart();
+        this._showComboBanner('⚡ BLADE FURY! 2X', true);
+      }
+    }
+
+    _spawnSlashArc(x, y, z, golden = false, big = false, cutType = 'clean') {
+      if (!this.slashes) this.slashes = [];
+      const isGold = golden || this.furyTimer > 0 || cutType === 'crit';
+      const pushArc = (ang, sz, life = 0.22) => {
+        this.slashes.push({ x, y, z, angle: ang, size: sz, life, maxLife: life, golden: isGold });
+      };
+      if (cutType === 'cross') {
+        pushArc(0.76, big ? 4.6 : 4.0, 0.22);
+        pushArc(-0.76, big ? 4.6 : 4.0, 0.22);
+      } else if (cutType === 'tornado') {
+        pushArc(-0.88, 4.2, 0.24);
+        pushArc(0.0, 4.8, 0.24);
+        pushArc(0.88, 4.2, 0.24);
+      } else if (cutType === 'vertical') {
+        pushArc(0.0, big ? 4.9 : 4.0, 0.22);
+      } else if (cutType === 'crit') {
+        pushArc((Math.random() > 0.5 ? 1 : -1) * 0.52, 5.2, 0.25);
+        pushArc(0.0, 3.8, 0.20);
+      } else {
+        pushArc((Math.random() > 0.5 ? 1 : -1) * (0.38 + Math.random() * 0.42), big ? 4.4 : 3.5, 0.21);
+      }
+      if (!this.bursts) this.bursts = [];
+      this.bursts.push({
+        x, y, z: z + 0.34,
+        rot: Math.random() * Math.PI,
+        size: cutType === 'crit' || cutType === 'tornado' ? 2.9 : big ? 2.4 : 1.9,
+        life: 0.11,
+        maxLife: 0.11,
+        golden: isGold,
+      });
+    }
+
+    _triggerImpactFlash(strength = 0.35) {
+      this.impactFlash = Math.max(this.impactFlash || 0, Math.min(0.82, strength));
     }
 
     _spawnSmoke(x, y, z, count = 8) {
@@ -1833,7 +2030,7 @@
     _collectGem(gm, gy) {
       gm.collected = true;
       this.gemsGot = (this.gemsGot || 0) + 1;
-      const bonus = 15 + Math.floor(this.level.levelNum * 1.5);
+      const bonus = 20 + Math.floor(this.level.levelNum * 2.5);
       this.save.bank += bonus;
       this.fuel = Math.min(this.maxFuel(), this.fuel + 10);
       this.score += 3;
@@ -1861,8 +2058,9 @@
       if (!forceDmg && this.time - (log.lastHitAt || -10) < 0.14) return;
       log.lastHitAt = this.time;
 
-      const baseDmg = this.powerDmg() + (this.chain >= 6 ? 1 : 0);
-      const dmg = forceDmg || (this.saw.slamming ? baseDmg + 3 : this.saw.powerSlash ? baseDmg + 2 : baseDmg);
+      const baseDmg = this.powerDmg() + (this.chain >= 6 ? 1 : 0) + (this.furyTimer > 0 ? 2 : 0);
+      const bonusDmg = (this.saw.slamming ? 3 : 0) + (this.saw.powerSlash ? 1 : 0) + (this.saw.perfectSlash ? 1 : 0);
+      const dmg = forceDmg || (baseDmg + bonusDmg);
       log.hp = (log.hp !== undefined ? log.hp : 1) - dmg;
 
       // Non-lethal hit on multi-HP logs: crack, spark, count toward leapCombo so it NEVER triggers a whiff penalty!
@@ -1875,15 +2073,18 @@
         this.runMaxChain = Math.max(this.runMaxChain, this.chain);
         this.score += dmg;
         this.fuel = Math.min(this.maxFuel(), this.fuel + 6);
+        this._addFury(8);
+        this._spawnSlashArc(log.x, log.y + 0.15, log.z, false, false);
         this._updateHUD();
         this._bumpScoreBadge();
-        this.hitstop = 0.015;
+        this.hitstop = Math.max(this.hitstop, 0.036);
+        this.cutZoom = Math.max(this.cutZoom || 0, 0.50);
         this.shakeMag = Math.max(this.shakeMag, 0.22);
         this.punch.fov += 1.4;
         this._spawnWoodChips(log.x, log.y + 0.15, log.z, log.golden, 14);
         this._spawnBladeSparks(this.saw.x, log.y + 0.2, log.z, 16);
-        sound.playClang && sound.playClang();
-        sound.playSlice(Math.min(6, this.chain), false);
+        if (sound.playWoodCrack) sound.playWoodCrack(clamp(log.x / 4.2, -0.85, 0.85));
+        else sound.playSlice(Math.min(6, this.chain), false);
         this._spawnPopup(log.x, log.y + 1.25, log.z, `CRACK! -${dmg}`, 'fuel');
         return;
       }
@@ -1902,54 +2103,94 @@
       const gain = base * mult;
       this.score += gain;
       this.fuel = Math.min(this.maxFuel(), this.fuel + (log.golden ? 22 : log.tier === 'ironwood' ? 22 : log.tier === 'oak' ? 16 : 12));
+      // Every log hit during this jump uses the jump's locked cut style (switches on the NEXT jump!)
+      const cutType = this.saw.jumpCutType || 'clean';
+
+      this._addFury(log.golden || log.tier === 'ironwood' ? 24 : 14);
+      this._spawnSlashArc(log.x, log.y + 0.18, log.z, log.golden, log.golden || tierMul > 1 || cutType !== 'clean', cutType);
       this._updateHUD();
       this._bumpScoreBadge();
 
-      // Impact escalation: the longer the chain, the harder each cut hits.
+      // Impact escalation: the longer the chain, the harder each cut hits!
       const c = Math.min(this.chain, 10);
-      this._impulseSquash(1.16, 0.86, 1.16);
-      this.hitstop = Math.min(0.055, (log.golden || tierMul > 1 ? 0.032 : 0.016) + c * 0.003);
-      this.shakeMag = Math.max(this.shakeMag, (log.golden || tierMul > 1 ? 0.34 : 0.20) + c * 0.02);
-      this.punch.z -= 0.32 + c * 0.04;
-      this.punch.x += clamp(log.x - this.saw.x, -1.5, 1.5) * 0.10;
-      this.punch.y -= 0.10 + c * 0.01;
-      this.punch.fov += 1.4 + c * 0.35;
+      this._impulseSquash(1.22, 0.80, 1.22);
+      this.hitstop = Math.min(0.075, (cutType === 'crit' || cutType === 'tornado' || log.golden || tierMul > 1 ? 0.064 : 0.048) + c * 0.002);
+      this.cutZoom = Math.max(this.cutZoom || 0, log.golden || tierMul > 1 || cutType === 'crit' ? 1.0 : 0.78);
+      this.shakeMag = Math.max(this.shakeMag, (cutType === 'crit' || log.golden || tierMul > 1 ? 0.40 : cutType === 'cross' || cutType === 'tornado' ? 0.32 : 0.24) + c * 0.018);
+      this.punch.z -= 0.40 + c * 0.04;
+      this.punch.x += clamp(log.x - this.saw.x, -1.5, 1.5) * 0.14;
+      this.punch.y -= 0.12 + c * 0.010;
+      this.punch.fov += 1.6 + c * 0.35;
+      // Directional camera roll kick toward the sliced log side (Katana Zero / Hi-Fi Rush punch!)
+      this.camRollKick = clamp((this.camRollKick || 0) + (log.x >= this.saw.x ? 1 : -1) * (log.golden || this.leapCombo >= 2 ? 0.046 : 0.026), -0.08, 0.08);
+      if (log.golden || tierMul > 1 || this.leapCombo >= 2 || this.furyTimer > 0 || cutType === 'crit') {
+        this._triggerImpactFlash(log.golden || this.furyTimer > 0 || cutType === 'crit' ? 0.44 : 0.26);
+      } else {
+        this._triggerImpactFlash(0.12);
+      }
+      // Symmetrical perpendicular sawdust cloud fan shooting left & right out of the cut seam!
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          this.particles.push({
+            kind: 'smoke',
+            x: log.x + side * (0.28 + k * 0.16),
+            y: log.y + 0.12 + (Math.random() - 0.5) * 0.22,
+            z: log.z + 0.15,
+            vx: side * (3.2 + Math.random() * 2.2),
+            vy: 0.8 + Math.random() * 1.2,
+            vz: -0.2 + Math.random() * 0.6,
+            size: 0.34 + Math.random() * 0.24,
+            color: log.golden ? [1.0, 0.92, 0.55] : [0.96, 0.84, 0.62],
+            life: 0.32 + Math.random() * 0.16,
+            maxLife: 0.48,
+            grav: 1.5,
+          });
+        }
+      }
 
       const halfLen = log.len * 0.49;
+      const splitVxMul = cutType === 'vertical' ? 1.32 : cutType === 'tornado' ? 1.20 : 1.0;
+      const splitVyMul = cutType === 'tornado' ? 1.32 : cutType === 'vertical' ? 0.78 : 1.0;
+      const splitSpinMul = cutType === 'tornado' ? 1.95 : cutType === 'cross' ? 1.38 : 1.0;
       for (const side of [-1, 1]) {
         this.debris.push({
-          x: log.x + side * (halfLen * 0.52),
+          x: log.x + side * (halfLen * 0.56),
           y: log.y + 0.06,
           z: log.z,
-          vx: side * (3.0 + Math.random() * 2.0),
-          vy: 3.6 + Math.random() * 1.8,
-          vz: 1.5 + Math.random() * 1.8,
-          rx: (Math.random() - 0.5) * 1.0,
+          vx: side * (2.1 + Math.random() * 1.2) * splitVxMul,
+          vy: (2.6 + Math.random() * 1.2) * splitVyMul,
+          vz: -0.6 + Math.random() * 0.9,
+          rx: (Math.random() - 0.5) * 0.8,
           ry: 0,
           rz: Math.PI / 2,
-          vrx: (Math.random() - 0.5) * 6,
-          vry: side * (3.6 + Math.random() * 2.8),
-          vrz: -side * (2.4 + Math.random() * 2.2),
+          vrx: (Math.random() - 0.5) * 5 * splitSpinMul,
+          vry: side * (2.8 + Math.random() * 2.0) * splitSpinMul,
+          vrz: -side * (2.0 + Math.random() * 1.6) * splitSpinMul,
           len: halfLen,
           radius: log.radius,
           golden: log.golden,
-          life: 3.4,
+          cutFlash: 1.0,
+          life: 3.2,
         });
       }
 
       this.rings.push({
         x: log.x, y: log.y + 0.22, z: log.z,
-        size: 0.9, maxSize: log.golden ? 4.2 : 3.0,
-        life: 0.32, maxLife: 0.32, golden: log.golden,
+        size: 0.9, maxSize: cutType === 'crit' || log.golden ? 4.6 : cutType === 'cross' || cutType === 'tornado' ? 3.8 : 3.0,
+        life: 0.32, maxLife: 0.32, golden: log.golden || cutType === 'crit' || cutType === 'cross',
       });
-      this._spawnWoodChips(log.x, log.y + 0.2, log.z, log.golden, log.golden ? 22 : 15);
-      this._spawnBladeSparks(this.saw.x, log.y + 0.25, log.z, log.golden ? 24 : 15);
-      sound.playSlice(this.chain, log.golden);   // pitch climbs with the whole chain
+      if (cutType === 'crit') {
+        this.rings.push({ x: log.x, y: log.y + 0.24, z: log.z, size: 1.2, maxSize: 4.5, life: 0.28, maxLife: 0.28, golden: true });
+      }
+      this._spawnWoodChips(log.x, log.y + 0.2, log.z, log.golden, cutType === 'tornado' || log.golden ? 24 : 15);
+      this._spawnBladeSparks(this.saw.x, log.y + 0.25, log.z, cutType === 'crit' || log.golden ? 26 : 16);
+      sound.playSlice(this.chain, log.golden || cutType === 'crit', clamp(log.x / 4.2, -0.85, 0.85), cutType !== 'clean');
 
+      const cutTag = cutType === 'tornado' ? ' SHRED!' : cutType === 'cross' ? ' X-CUT!' : cutType === 'vertical' ? ' CLEAVE!' : cutType === 'crit' ? ' CRIT!' : '';
       this._spawnPopup(
         log.x, log.y + 1.35, log.z,
-        `+${gain}${mult > 1 ? ' x' + mult : ''}${log.golden ? ' ★' : ''}`,
-        log.golden ? 'gold' : ''
+        `+${gain}${mult > 1 ? ' x' + mult : ''}${cutTag}${log.golden ? ' ★' : ''}`,
+        log.golden || cutType === 'crit' || cutType === 'tornado' ? 'gold' : ''
       );
 
       if (this.chain >= 12 && !this.save.ramboUnlocked) this._unlockRambo();
@@ -1961,18 +2202,18 @@
     }
 
     _updateWarp(dt) {
-      const k = clamp(this.boost / 0.55, 0, 1);                           // full strength, then fades over the last half second
-      if (this.warpEl) this.warpEl.style.opacity = (k * k * (3 - 2 * k)).toFixed(3);
-      if (this.boost > 0.05) {                                            // streaks of light rushing past on both sides
-        const n = Math.ceil(dt * 150);
+      const k = clamp((this.boost - 0.18) / 0.65, 0, 1);                  // subtle speed vignette only on true boost
+      if (this.warpEl) this.warpEl.style.opacity = (k * k * (3 - 2 * k) * 0.50).toFixed(3);
+      if (this.boost > 0.65) {                                            // streaks confined to outer margins so center road stays razor clear
+        const n = Math.ceil(dt * 42);
         for (let i = 0; i < n; i++) {
           const side = Math.random() < 0.5 ? -1 : 1;
           this.streaks.push({
-            x: this.saw.x + side * (2.2 + Math.random() * 7.5),
-            y: 0.2 + Math.random() * 4.6,
+            x: this.saw.x + side * (5.2 + Math.random() * 5.0),
+            y: 0.4 + Math.random() * 4.4,
             z: this.saw.z - 8 - Math.random() * 34,
-            len: 4 + Math.random() * 10,
-            life: 0.38 + Math.random() * 0.25, maxLife: 0.6,
+            len: 3.5 + Math.random() * 7.5,
+            life: 0.30 + Math.random() * 0.18, maxLife: 0.48,
             tint: Math.random() < 0.5 ? [1, 1, 1] : [0.6, 0.95, 1],
           });
         }
@@ -2082,12 +2323,22 @@
       }, kind === 'stump' ? 2700 : 420);
     }
 
+    _tierMult(tier) {
+      const TIERS = [1.0, 1.0, 1.25, 1.55, 1.85];
+      return TIERS[clamp(Math.round(tier || 1), 1, 4)];
+    }
+
     _projectedEarn(tier) {
       const bs = this.bonusState;
-      let e = Math.max(1, bs.bankedBefore + bs.fuelBonus) * tier;
-      if (bs.perfect) e = Math.round(e * 1.5);
-      e = Math.round(e * (1 + 0.20 * this.upg('value')));
-      if (this._replay) e = Math.round(e * 0.65);
+      const lv = Math.max(1, (this.level && this.level.levelNum) || 1);
+      const baseClear = 45 + Math.round(lv * 14);
+      const rawLogs = Math.max(0, bs.bankedBefore + bs.fuelBonus);
+      // Soft-cap extreme chain/ironwood spikes so payouts stay rewarding without breaking progression
+      const scoreContrib = Math.round(Math.min(rawLogs, 280) + Math.max(0, rawLogs - 280) * 0.25);
+      const tierMul = this._tierMult(tier);
+      const bonusPct = (bs.perfect ? 0.30 : 0) + 0.15 * this.upg('value');
+      let e = Math.round((baseClear + scoreContrib * tierMul) * (1 + bonusPct));
+      if (this._replay) e = Math.round(e * 0.70);
       return Math.max(1, e);
     }
 
@@ -2129,13 +2380,15 @@
       this.ui.winMult.textContent = '–';
       this.ui.winTotal.textContent = '+0';
       this.ui.winStars.innerHTML = [0, 1, 2].map(() => '<span class="star pending">★</span>').join('');
-      const parts = [`Logs ${bs.bankedBefore}`, `Fuel bonus +${bs.fuelBonus}`];
-      if (this.gemsGot > 0) parts.push(`💎 ${this.gemsGot} Gem${this.gemsGot > 1 ? 's' : ''}`);
-      if (bs.perfect) parts.push('PERFECT x1.5');
-      if (this._replay) parts.push('Replay x0.65');
-      if (this.upg('value')) parts.push(`Log Value +${20 * this.upg('value')}%`);
-      if (drop && drop.streak > 1) parts.push(`🔥 Streak x${drop.streak} (+${drop.streakBonus})`);
-      if (drop && drop.crate) parts.push(`📦 ${drop.crate.toUpperCase()} CRATE!`);
+      const parts = [`Logs ${bs.bankedBefore}`, `Fuel +${bs.fuelBonus}`];
+      const baseClear = 45 + Math.round(lv * 14);
+      parts.push(`Clear +${baseClear}`);
+      if (this.gemsGot > 0) parts.push(`💎 ${this.gemsGot}`);
+      if (bs.perfect) parts.push('PERFECT +30%');
+      if (this._replay) parts.push('Replay x0.70');
+      if (this.upg('value')) parts.push(`Value +${15 * this.upg('value')}%`);
+      if (drop && drop.streak > 1 && drop.streakBonus > 0) parts.push(`🔥 Streak x${drop.streak} (+${drop.streakBonus})`);
+      if (drop && drop.crate) parts.push(`📦 ${drop.crate.toUpperCase()} CHEST!`);
       if (drop && drop.spinEarned) parts.push(`🎡 +1 FREE SPIN!`);
       if (window.RamboMode) { const nw = window.RamboMode.WEAPONS.find((w) => w.lvl === lv + 1); if (nw) parts.push(`🔓 Rambo weapon: ${nw.label}`); }
       this.ui.winExtra.textContent = parts.join(' · ');
@@ -2162,7 +2415,7 @@
         requestAnimationFrame(tick);
       };
       countTo(this.ui.winLogs, logsTotal, 650, (v) => v);
-      setTimeout(() => { if (alive()) { this.ui.winMult.textContent = `${this.lastMult}X`; sound.playClick(); } }, 700);
+      setTimeout(() => { if (alive()) { this.ui.winMult.textContent = `${this._tierMult(this.lastMult)}×`; sound.playClick(); } }, 700);
       for (let i = 0; i < stars; i++) {
         setTimeout(() => {
           if (!alive()) return;
@@ -2187,6 +2440,8 @@
       }, tEnd);
       if (drop && drop.chest) setTimeout(() => { if (alive() && window.Meta) window.Meta.showChestPick(); }, tEnd + 1700);
       this.ui.multiplierHud.classList.add('hidden');
+      const _wc = this.ui.winModal.querySelector('.modal-card');
+      if (_wc) _wc.scrollTop = 0;
       this.ui.winModal.classList.remove('hidden');
     }
 
@@ -2274,30 +2529,69 @@
         if (s.z < st.z - st.radius * 1.2) {
           st.passed = true;
           if (st.minD < st.radius * 1.65) {
-            this.fuel = Math.min(this.maxFuel(), this.fuel + 6);
+            this.fuel = Math.min(this.maxFuel(), this.fuel + 10);
+            this.score += 50;
+            this._addFury(20);
             this.hitstop = Math.max(this.hitstop, 0.03);
-            this.punch.fov += 1.5;
+            this.punch.fov += 2.0;
+            this._updateHUD();
+            this._bumpScoreBadge();
             sound.playCloseCall();
-            this._spawnPopup(st.x, st.height + 1.6, st.z, 'CLOSE CALL! +6 ⛽', 'gold');
+            this._spawnPopup(st.x, st.height + 1.6, st.z, 'CLOSE CALL! +50 ★', 'gold');
           }
         }
       }
     }
 
     _endLeap() {
+      // Never let the standing chainsaw come to rest visibly clipped inside an uncut log!
+      for (const log of this.level.logs) {
+        if (log.sliced || log.iron) continue;
+        if (this._hits(log, this.saw.x, this.saw.y, this.saw.z, true)) {
+          this._sliceLog(log);
+        }
+      }
       this.state = 'ready';
       this.aim.dx = 0;
       this.aim.range = 13.5;
-      // A leap that cut nothing is a whiff: burns extra fuel and breaks the chain.
-      if (this.leapCombo === 0) {
-        this.fuel = Math.max(0, this.fuel - 10);
-        this._breakChain(true);
-        this._spawnSmoke(this.saw.x, this.saw.y + 0.9, this.saw.z + 0.3, 9);
-        this._spawnPopup(this.saw.x, this.saw.y + 2.0, this.saw.z, '-10', 'warn');
-        sound.playSputter();
+      // Soft early-stage whiff rule so players stay in exhilarating flow instead of getting tilted!
+      if (this.leapCombo === 0 && this.furyTimer <= 0) {
+        const earlyStage = this.level && this.level.levelNum <= 3;
+        const whiffCost = earlyStage ? 0 : 5;
+        if (whiffCost > 0) {
+          this.fuel = Math.max(0, this.fuel - whiffCost);
+          this._spawnSmoke(this.saw.x, this.saw.y + 0.9, this.saw.z + 0.3, 6);
+          this._spawnPopup(this.saw.x, this.saw.y + 2.0, this.saw.z, `-${whiffCost}`, 'warn');
+          sound.playSputter();
+        }
+        this._breakChain(!earlyStage);
       }
       if (this.fuel <= 0.01) {
         this._triggerFail(null, 'fuel');
+        return;
+      }
+      // Seamless buffered drag-to-aim when player starts dragging near landing!
+      if (this.bufferedAim) {
+        const ba = this.bufferedAim;
+        this.bufferedAim = null;
+        const w = Math.max(320, this.canvas.clientWidth);
+        const h = Math.max(320, this.canvas.clientHeight);
+        this.aim.active = true;
+        this.aim.fromSlide = false;
+        this.aim.pointerId = ba.pointerId;
+        this.aim.startPxX = ba.startX;
+        this.aim.startPxY = ba.startY;
+        this.aim.dx = clamp(((ba.x - ba.startX) / (w * 0.21)) * 4.0, -4.4, 4.4);
+        this.aim.range = clamp(13.5 + ((ba.startY - ba.y) / (h * 0.30)) * 8.5, 6.5, this.maxRange());
+        this.aim.charge = 0;
+        this.aim.holdTime = 0;
+        this.aim.power = false;
+        this.aim.moved = true;
+        this.aim.snapBeep = false;
+        this.state = 'aiming';
+        this.ui.hint.classList.add('hidden');
+        this._impulseSquash(1.16, 0.82, 1.16);
+        this._updateAimTarget();
         return;
       }
       sound.setEngineIntensity(0.28);
@@ -2306,16 +2600,38 @@
 
     _update(dt) {
       if (window.Meta) window.Meta.trailTick(this, dt);
-      // Vertical hero pose ONLY on title & customize showcase; horizontal crouching combat stance during gameplay!
-      const standTarget = (this.state === 'title' || this.state === 'customize') ? 1 : 0;
-      this.standU = lerp(this.standU, standTarget, 1 - Math.exp(-(standTarget ? 9 : 14) * dt));
+      // Upright blade-down hero stance EVERYWHERE in core gameplay; only tilts flat for the bonus multiplier tower!
+      const standTarget = (this.state === 'bonus' || this.state === 'complete') ? 0 : 1;
+      this.standU = lerp(this.standU, standTarget, 1 - Math.exp(-10 * dt));
       this.gateFade = lerp(this.gateFade, (this.state === 'bonus' || this.state === 'complete') ? 0 : 1, 1 - Math.exp(-6 * dt));
 
-      // Elastic damped harmonic squash & stretch spring!
-      const k = 190, dmp = 14;
-      this.saw.sqVx += ((1 - this.saw.sqX) * k - this.saw.sqVx * dmp) * dt;
-      this.saw.sqVy += ((1 - this.saw.sqY) * k - this.saw.sqVy * dmp) * dt;
-      this.saw.sqVz += ((1 - this.saw.sqZ) * k - this.saw.sqVz * dmp) * dt;
+      // Damped Flippy-Knife momentum wobble right after stabbing back down onto the blade!
+      this.saw.landWobbleVel = (this.saw.landWobbleVel || 0) + (-(this.saw.landWobble || 0) * 210 - (this.saw.landWobbleVel || 0) * 9.5) * dt;
+      this.saw.landWobble = (this.saw.landWobble || 0) + this.saw.landWobbleVel * dt;
+
+      // Rubbery underdamped harmonic squash & stretch spring with aim coil & mid-air velocity stretch!
+      let tSqX = 1, tSqY = 1, tSqZ = 1;
+      if (this.state === 'aiming') {
+        const c = this.aim.charge || 0;
+        tSqY = 0.74 - c * 0.14;
+        tSqX = 1.18 + c * 0.12;
+        tSqZ = 1.18 + c * 0.12;
+      } else if (this.state === 'flying') {
+        const velStretch = clamp(Math.abs(this.saw.vy) / 26, 0, 0.28);
+        const apexPlump = Math.max(0, 1 - Math.abs(this.saw.vy) / 6.5) * 0.10;
+        tSqY = 1 + velStretch - apexPlump * 0.6;
+        tSqX = 1 - velStretch * 0.48 + apexPlump;
+        tSqZ = 1 - velStretch * 0.35 + apexPlump;
+      } else if (this.state === 'sliding') {
+        const spdK = clamp(Math.hypot(this.saw.slideVx, this.saw.slideVz) / 14, 0, 1);
+        tSqY = 0.88;
+        tSqX = 1.08 + spdK * 0.08;
+        tSqZ = 1.12 + spdK * 0.12;
+      }
+      const k = 240, dmp = 10.5;
+      this.saw.sqVx += ((tSqX - this.saw.sqX) * k - this.saw.sqVx * dmp) * dt;
+      this.saw.sqVy += ((tSqY - this.saw.sqY) * k - this.saw.sqVy * dmp) * dt;
+      this.saw.sqVz += ((tSqZ - this.saw.sqZ) * k - this.saw.sqVz * dmp) * dt;
       this.saw.sqX += this.saw.sqVx * dt;
       this.saw.sqY += this.saw.sqVy * dt;
       this.saw.sqZ += this.saw.sqVz * dt;
@@ -2340,6 +2656,7 @@
 
       const pd = Math.exp(-9 * dt);
       this.punch.x *= pd; this.punch.y *= pd; this.punch.z *= pd; this.punch.fov *= pd;
+      this.cutZoom = (this.cutZoom || 0) * Math.pow(0.025, dt);
 
       // Dedicated Rambo side quest & GOTY cutscene update
       if ((this.state === 'rambo' || this.state === 'rambo_cutscene') && this.rambo && window.RamboMode) {
@@ -2388,8 +2705,20 @@
       this.saw.chainPhase += dt * chainSpeed;
       this.saw.vibe = (this.state === 'failed' || this.state === 'complete') ? 0 : Math.sin(this.time * 56) * 0.015;
 
-      // Chain decays only while the saw is in motion (thinking time is free)
-      if ((this.state === 'flying' || this.state === 'sliding') && this.chain > 0) {
+      // Tick Blade Fury overdrive timer & crescent slash flashes
+      if (this.furyTimer > 0) {
+        this.furyTimer = Math.max(0, this.furyTimer - dt);
+        this.boost = Math.max(this.boost, 0.38);
+      }
+      if (this.slashes) {
+        for (let i = this.slashes.length - 1; i >= 0; i--) {
+          this.slashes[i].life -= dt;
+          if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+        }
+      }
+
+      // Chain decays only while the saw is in motion (thinking time is free, frozen during Fury!)
+      if ((this.state === 'flying' || this.state === 'sliding') && this.chain > 0 && this.furyTimer <= 0) {
         this.chainTimer -= dt;
         if (this.chainTimer <= 0) this._breakChain(true);
       }
@@ -2429,10 +2758,12 @@
       if (this.state === 'aiming' && this.aim.active) {
         this.aim.holdTime = (this.aim.holdTime || 0) + dt / Math.max(0.22, this.slowMo || 1);
         this.aim.charge = clamp(this.aim.holdTime / 0.24, 0, 1);
+        sound.setEngineIntensity(0.45 + this.aim.charge * 0.78);
         const nowPower = this.aim.charge >= 0.45;
         if (nowPower && !this.aim.power) {
           this.aim.power = true;
-          sound.playBonusSlice && sound.playBonusSlice(2);
+          if (sound.playPowerReady) sound.playPowerReady();
+          else sound.playBonusSlice && sound.playBonusSlice(2);
           this._spawnBladeSparks(this.saw.x, this.saw.y + 0.5, this.saw.z, 10);
         }
       }
@@ -2458,25 +2789,32 @@
           this.saw.x = Math.sign(this.saw.x) * 3.92;
           this.saw.vx = -this.saw.vx * 0.35;
         }
-        // Smooth eased single-plane forward flip synced to normalized flight progress.
-        // When launching from the blade-down pose, spin on the vertical blade axis first so the bar never swings sideways!
+        // Crisp overhead 360° / 720° blade flip so the saw spins dramatically and lands right back on its blade tip!
         this.saw.flightT += dt;
         const fp = clamp(this.saw.flightT / this.saw.flightDur, 0, 1);
-        const yawDur = this.saw.launchFromStand ? 0.22 : 0.35;
-        const flipDelay = this.saw.launchFromStand ? 0.08 : 0.0;
-        const yawT = clamp(fp / yawDur, 0, 1);
+        const yawT = clamp(fp / 0.35, 0, 1);
         const easeYaw = yawT * yawT * (3 - 2 * yawT);
         let dYaw = this.saw.landYaw - this.saw.launchRy;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-        // Dynamic 3/4 heroic mid-air swing so the spinning blade & custom chassis read clearly across the whole arc!
         const arcShow = Math.sin(fp * Math.PI);
         const swingDir = this.saw.vx >= 0 ? -1 : 1;
-        this.saw.ry = this.saw.launchRy + dYaw * easeYaw + arcShow * 0.48 * swingDir;
-        this.saw.rz = clamp(-this.saw.vx * 0.04, -0.30, 0.30) * arcShow;
-        const ft = clamp((fp - flipDelay) / (1 - flipDelay), 0, 1);
-        const easeFlip = ft < 0.5 ? 2 * ft * ft : 1 - Math.pow(-2 * ft + 2, 2) / 2;
+        // Dynamic Flippy-Knife curve: snappy launch whip, readable apex hang-time, crisp blade-first stick!
+        const cubicFlip = fp < 0.5 ? 4 * fp * fp * fp : 1 - Math.pow(-2 * fp + 2, 3) / 2;
+        const easeFlip = lerp(fp, cubicFlip, 0.58);
+        this.saw.ry = this.saw.launchRy + dYaw * easeYaw + arcShow * 0.28 * swingDir + (this.saw.yawTurns || 0) * Math.PI * 2 * easeFlip;
+        this.saw.rz = clamp(-this.saw.vx * 0.035, -0.26, 0.26) * arcShow + (this.saw.rollTurns || 0) * Math.PI * 2 * easeFlip;
         this.saw.rx = lerp(this.saw.launchRx, this.saw.targetFlipRx, easeFlip);
+        // Doppler mid-air flip whoosh every time the blade whips past inverted 180° arc!
+        const turned = Math.abs(this.saw.rx - this.saw.launchRx);
+        const halfTurns = Math.floor((turned + 0.25) / Math.PI);
+        if (halfTurns > (this.saw.flipWhooshIdx || 0) && halfTurns < (this.saw.flipCount || 1) * 2) {
+          this.saw.flipWhooshIdx = halfTurns;
+          if (sound.playFlipWhoosh) sound.playFlipWhoosh((this.saw.flipCount || 1) >= 2 || this.saw.jumpStyle === 'helix' ? 1.28 : 0.96, halfTurns);
+        }
+        // Subtle apex rev swell for continuous alive airborne feel
+        const apexRev = Math.sin(fp * Math.PI) * 0.22;
+        sound.setEngineIntensity((this.saw.powerSlash || this.furyTimer > 0 ? 1.18 : 0.95) + apexRev);
 
         if (Math.random() < 0.72 * kk) {
           this.particles.push({
@@ -2511,10 +2849,17 @@
             }
           }
         }
-        // Record richer 3D energy ribbon trail behind the saw blade during flight
+        // Record huge sweeping 3D energy ribbon right off the EXACT outer razor tooth tip (3.05 * 0.78)!
         if (!this.bladeTrail) this.bladeTrail = [];
-        this.bladeTrail.push({ x: this.saw.x, y: this.saw.y, z: this.saw.z + 0.35, life: 0.34, maxLife: 0.34 });
-        if (this.bladeTrail.length > 32) this.bladeTrail.shift();
+        const tipL = 3.05 * 0.78;
+        const pivotY = (this.saw.y - this.saw.groundY) + 0.04 + tipL;
+        const crx = Math.cos(this.saw.rx), srx = Math.sin(this.saw.rx);
+        const cry = Math.cos(this.saw.ry), sry = Math.sin(this.saw.ry);
+        const tipX = this.saw.x - tipL * crx * sry;
+        const tipY = Math.max(0.08, pivotY + tipL * srx);
+        const tipZ = this.saw.z - tipL * crx * cry;
+        this.bladeTrail.push({ x: tipX, y: tipY, z: tipZ, life: 0.34, maxLife: 0.34 });
+        if (this.bladeTrail.length > 36) this.bladeTrail.shift();
         for (const st of this.level.stumps) {
           if (Math.hypot(this.saw.x - st.x, this.saw.z - st.z) < st.radius * 0.88 && this.saw.y < st.height + 0.42) {
             this._triggerFail(st, 'stump');
@@ -2535,17 +2880,19 @@
             this.saw.vy = 0;
             this.saw.slideVx = 0;
             this.saw.slideVz = 0;
-            this.saw.rx = -0.04;
+            this.saw.rx = -Math.PI / 2;
+            this.saw.landWobbleVel = -10.5;
             this._impulseSquash(1.42, 0.58, 1.38);
             this.shakeMag = Math.max(this.shakeMag, 0.58);
             this.hitstop = 0.055;
             this.punch.fov += 4.5;
+            this._addFury(18);
             sound.playExplosion && sound.playExplosion();
             this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 22, [1.0, 0.84, 0.38]);
             this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 24);
             this.rings.push({ x: this.saw.x, y: 0.28, z: this.saw.z, size: 1.0, maxSize: 7.2, life: 0.42, maxLife: 0.42, golden: true });
             // Radial Dive-Slam shockwave shreds logs within 3.6m!
-            const slamDmg = this.powerDmg() + 2;
+            const slamDmg = this.powerDmg() + 2 + (this.furyTimer > 0 ? 2 : 0);
             for (const log of this.level.logs) {
               if (log.sliced || log.iron) continue;
               if (Math.hypot(log.x - this.saw.x, log.z - this.saw.z) < 3.6) this._sliceLog(log, slamDmg);
@@ -2561,13 +2908,57 @@
             this.saw.vx = 0;
             this.saw.vz = 0;
             this.saw.angVelX = 0;
-            this.saw.rx = -0.04;
+            this.saw.rx = -Math.PI / 2;
             this.saw.rz = 0;
             this.saw.powerSlash = false;
-            this._impulseSquash(1.28, 0.72, 1.26);
-            this.shakeMag = Math.max(this.shakeMag, 0.14);
-            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, 12, [0.90, 0.78, 0.58]);
-            this._spawnBladeSparks(this.saw.x, 0.20, this.saw.z, 10);
+            this.saw.perfectSlash = false;
+            // Juicy Flippy-Knife landing wobble forward from momentum!
+            this.saw.landWobbleVel = -clamp(landSpd * 0.48, 3.8, 9.5);
+            this._impulseSquash(1.44, 0.56, 1.40);
+            this.shakeMag = Math.max(this.shakeMag, 0.18);
+            const style = this.saw.jumpStyle || 'front';
+            const isFancy = style !== 'front';
+            const isDouble = (this.saw.flipCount || 1) >= 2 || style === 'helix';
+            this.saw.ry = Math.PI - 0.58;
+            this.saw.jumpStyle = 'front';
+            this.saw.jumpCutType = 'clean';
+            this.saw.rollTurns = 0;
+            this.saw.yawTurns = 0;
+            if (!this.bursts) this.bursts = [];
+            this.bursts.push({
+              x: this.saw.x, y: 0.32, z: this.saw.z + 0.25,
+              rot: Math.random() * Math.PI,
+              size: isDouble ? 3.8 : isFancy ? 3.1 : 2.5,
+              life: 0.16, maxLife: 0.16,
+              golden: isFancy || this.furyTimer > 0,
+            });
+            if (this.saw.z > this.level.finishZ + 1.2) {
+              const fm = this.furyTimer > 0 ? 2 : 1;
+              if (style === 'helix') {
+                this.score = (this.score || 0) + 40 * fm;
+                this._addFury(14);
+                this._spawnPopup(this.saw.x, 2.95, this.saw.z, 'HELIX SPIN! +40', 'gold');
+              } else if (style === 'double') {
+                this.score = (this.score || 0) + 35 * fm;
+                this._addFury(10);
+                this._spawnPopup(this.saw.x, 2.9, this.saw.z, '720° DOUBLE! +35', 'gold');
+              } else if (style === 'corkscrew') {
+                this.score = (this.score || 0) + 25 * fm;
+                this._addFury(8);
+                this._spawnPopup(this.saw.x, 2.85, this.saw.z, 'CORKSCREW! +25', 'gold');
+              } else if (style === 'backflip') {
+                this.score = (this.score || 0) + 20 * fm;
+                this._addFury(6);
+                this._spawnPopup(this.saw.x, 2.8, this.saw.z, 'BACKFLIP! +20', 'gold');
+              } else if (this.leapCombo >= 1) {
+                this.score = (this.score || 0) + 15 * fm;
+                this._spawnPopup(this.saw.x, 2.75, this.saw.z, '360° STICK! +15', 'gold');
+              }
+            }
+            this.rings.push({ x: this.saw.x, y: 0.18, z: this.saw.z, size: 0.85, maxSize: isDouble ? 4.2 : 3.1, life: 0.28, maxLife: 0.28, golden: isFancy });
+            this._spawnDustBurst(this.saw.x, 0.14, this.saw.z, isDouble ? 20 : 16, isFancy ? [1.0, 0.88, 0.42] : [0.96, 0.84, 0.62]);
+            this._spawnBladeSparks(this.saw.x, 0.20, this.saw.z, isDouble ? 24 : 16);
+            sound.playLand(clamp(landSpd / 15, 0.5, 1.25), isDouble || style === 'corkscrew');
 
             // Check boost pads on landing: crisp forward Boost Hop instead of endless sliding!
             let boosted = false;
@@ -2583,14 +2974,22 @@
                 this.saw.slideVz = 0;
                 this.saw.flightT = 0;
                 this.saw.flightDur = 0.62;
-                this.saw.launchFromStand = false;
-                this.saw.launchRx = 0.04;
+                this.saw.launchFromStand = true;
+                this.saw.launchRx = -Math.PI / 2;
                 this.saw.launchRy = this.saw.ry;
-                this.saw.targetFlipRx = -Math.PI * 2;
+                this.saw.landYaw = Math.PI - 0.58;
+                this.saw.flipCount = 1;
+                this.saw.jumpStyle = 'front';
+                this.saw.jumpCutType = 'cross';
+                this.saw.rollTurns = 0;
+                this.saw.yawTurns = 0;
+                this.saw.flipWhooshIdx = 0;
+                this.saw.targetFlipRx = -Math.PI / 2 - Math.PI * 2;
                 this.punch.fov += 3.8;
-                this.boost = 1.2;
+                this.boost = 0.85;
                 this.shakeMag = Math.max(this.shakeMag, 0.22);
                 sound.playBoost();
+                if (sound.playRevBlip) sound.playRevBlip(0.85);
                 this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 26);
                 this._spawnPopup(this.saw.x, 1.6, this.saw.z, 'BOOST HOP! +18 ⛽', 'gold');
                 boosted = true;
@@ -2601,21 +3000,45 @@
               if (this.saw.z <= this.level.finishZ + 1.2) {
                 this.saw.slideVx = 0;
                 this.saw.slideVz = 0;
-                sound.playLand();
                 this.aim.active = false;
                 this.aim.fromSlide = false;
                 this.slowMo = 1.0;
                 this._enterBonus();
               } else if (landSpd > 1.5) {
                 this.state = 'sliding';
-                this.saw.slideVx = clamp(inVx * 0.25, -2.5, 2.5);
-                this.saw.slideVz = clamp(inVz * 0.38, -6.2, -2.6);
-                sound.playSlideScrape();
-                sound.setEngineIntensity(0.68);
+                this.saw.slideVx = clamp(inVx * 0.45, -4.2, 4.2);
+                this.saw.slideVz = clamp(inVz * 0.72, -12.8, -5.8);
+                // Snappy elastic micro-hop on touchdown so the landing bounces into a buttery slide!
+                this.saw.hopVy = clamp(landSpd * 0.22, 2.8, 4.8);
+                sound.playSlideScrape(clamp(landSpd / 14, 0.55, 1.3));
+                if (sound.playRevBlip) sound.playRevBlip(clamp(landSpd / 18, 0.3, 0.78));
+                sound.setEngineIntensity(0.76);
+                if (this.bufferedAim) {
+                  const ba = this.bufferedAim;
+                  this.bufferedAim = null;
+                  const w = Math.max(320, this.canvas.clientWidth);
+                  const h = Math.max(320, this.canvas.clientHeight);
+                  this.aim.active = true;
+                  this.aim.fromSlide = true;
+                  this.aim.pointerId = ba.pointerId;
+                  this.aim.airPointerId = null;
+                  this.aim.startPxX = ba.startX;
+                  this.aim.startPxY = ba.startY;
+                  this.aim.dx = clamp(((ba.x - ba.startX) / (w * 0.21)) * 4.0, -4.4, 4.4);
+                  this.aim.range = clamp(13.5 + ((ba.startY - ba.y) / (h * 0.30)) * 8.5, 6.5, this.maxRange());
+                  this.aim.charge = 0;
+                  this.aim.holdTime = 0;
+                  this.aim.power = false;
+                  this.aim.moved = true;
+                  this.aim.snapBeep = false;
+                  this.state = 'aiming';
+                  this.ui.hint.classList.add('hidden');
+                  this._impulseSquash(1.16, 0.82, 1.16);
+                  this._updateAimTarget();
+                }
               } else {
                 this.saw.slideVx = 0;
                 this.saw.slideVz = 0;
-                sound.playLand();
                 this._endLeap();
               }
             }
@@ -2623,19 +3046,43 @@
         }
       }
 
-      // SHORT CONTROLLED MICRO-SLIDE ON LANDING (snappy ~0.16s spark skid!)
+      // BUTTERY KINETIC SPARK-SLIDE + ELASTIC TOUCHDOWN HOP (~0.65-0.9s thrilling glide!)
       if (this.state === 'sliding' || (this.state === 'aiming' && this.aim.fromSlide)) {
-        const muG = 28.0;
+        const muG = 13.5;
         const spd = Math.hypot(this.saw.slideVx, this.saw.slideVz);
+        if (this.state === 'sliding') {
+          sound.setEngineIntensity(0.32 + clamp(spd / 14, 0, 0.56));
+        }
         if (spd > 0.05) {
           const drop = Math.min(spd, muG * dt);
           const ratio = (spd - drop) / spd;
           this.saw.slideVx *= ratio;
           this.saw.slideVz *= ratio;
         }
+        // Subtle elastic touchdown micro-hop that settles right onto the road
+        if (this.saw.hopVy || this.saw.y > this.saw.groundY) {
+          this.saw.y += (this.saw.hopVy || 0) * dt;
+          this.saw.hopVy = (this.saw.hopVy || 0) - 26.0 * dt;
+          if (this.saw.y <= this.saw.groundY) {
+            this.saw.y = this.saw.groundY;
+            this.saw.hopVy = 0;
+            this._impulseSquash(1.18, 0.82, 1.18);
+          }
+        }
         this.saw.x = clamp(this.saw.x + this.saw.slideVx * dt, -3.85, 3.85);
         this.saw.z = Math.max(this.level.finishZ - 1.5, this.saw.z + this.saw.slideVz * dt);
-        this.saw.leanBack = clamp(spd * 0.025, 0, 0.22);
+        this.saw.leanBack = clamp(spd * 0.032, 0, 0.34);
+        // Upright blade-planted forward momentum lean + damped wobble while carving sparks across the road!
+        if (this.state === 'sliding') {
+          this.saw.rx = -Math.PI / 2 - clamp(spd * 0.018, 0, 0.24) + (this.saw.landWobble || 0);
+          this.saw.rz = clamp(-this.saw.slideVx * 0.045, -0.22, 0.22);
+        }
+        // Keep feeding the GPU blade ribbon right from the grounded spinning blade tip during fast slides!
+        if (spd > 2.2) {
+          if (!this.bladeTrail) this.bladeTrail = [];
+          this.bladeTrail.push({ x: this.saw.x, y: 0.14, z: this.saw.z + 0.12, life: 0.26, maxLife: 0.26 });
+          if (this.bladeTrail.length > 36) this.bladeTrail.shift();
+        }
 
         if (Math.random() < 0.85 * kk) {
           this.particles.push({
@@ -2667,7 +3114,7 @@
             this.saw.slideVx *= 0.5;
             this.fuel = Math.min(this.maxFuel(), this.fuel + 18);
             this.punch.fov += 3.8;
-            this.boost = 1.75;
+            this.boost = 1.15;
             this.shakeMag = Math.max(this.shakeMag, 0.18);
             sound.playBoost();
             this._spawnBladeSparks(this.saw.x, 0.25, this.saw.z, 26);
@@ -2789,6 +3236,7 @@
         const d = this.debris[i];
         d.life -= dt;
         if (d.life <= 0) { this.debris.splice(i, 1); continue; }
+        if (d.cutFlash > 0) d.cutFlash = Math.max(0, d.cutFlash - dt * 5.0);
         d.vy -= 17.5 * dt;
         d.x += d.vx * dt;
         d.y += d.vy * dt;
@@ -2848,17 +3296,24 @@
         }
       }
 
-      // Roaring horizontal crouching combat stance pointing straight down the lane!
+      // Standing upright on the spinning blade tip! Coils back when aiming like a loaded diving board!
       if (this.state === 'ready' || this.state === 'aiming') {
         const uiDt = dt / Math.max(0.22, this.slowMo || 1);
         const poseK = 1 - Math.exp(-12 * uiDt);
-        const targetYaw = Math.atan2(-this.aim.dx, -Math.max(4, this.aim.range)) * 0.45;
-        const targetRx = this.state === 'aiming' ? 0.12 + (this.aim.charge || 0) * 0.16 : 0.04;
+        const aimAngle = Math.atan2(-this.aim.dx, -Math.max(4, this.aim.range)) * 0.35;
+        const targetYaw = Math.PI - 0.58 + (this.state === 'aiming' ? aimAngle : 0);
+        const idleBreath = this.state === 'ready' ? Math.sin(this.time * 4.2) * 0.025 : 0;
+        const targetRx = -Math.PI / 2 + idleBreath + (this.state === 'aiming' ? (0.18 + (this.aim.charge || 0) * 0.26) : 0) + (this.saw.landWobble || 0);
         this.saw.rx = lerp(this.saw.rx, targetRx, poseK);
         let dYaw = targetYaw - this.saw.ry;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
         this.saw.ry += dYaw * poseK;
+        this.saw.rz = lerp(this.saw.rz || 0, this.state === 'aiming' ? clamp(-this.aim.dx * 0.03, -0.18, 0.18) : 0, poseK);
+        // Active blade-tip spark grinding while coiled back on the road ready to launch!
+        if (this.state === 'aiming' && Math.random() < (0.35 + (this.aim.charge || 0) * 0.55) * kk) {
+          this._spawnBladeSparks(this.saw.x - 0.12, 0.08, this.saw.z + 0.06, 1 + (this.aim.power ? 2 : 0));
+        }
       }
 
       // Always decay boost warp FX cleanly so it never freezes over finish/fail/menu screens
@@ -2887,15 +3342,15 @@
         this.saw.sqY = 1 + Math.sin(this.time * 16) * 0.01;
         this.saw.sqX = 1 - Math.sin(this.time * 16) * 0.008;
       } else if (this.state === 'title') {
-        // Clean hero framing showing the full chainsaw above PLAY while framing the sunlit godray corridor!
+        // Clean hero framing showing the full chainsaw + podium ring cleanly ABOVE the PLAY button!
         const pan = Math.sin(this.time * 0.42);
-        this.cam.x = lerp(this.cam.x, pan * 0.85, dt * 3);
-        this.cam.y = lerp(this.cam.y, 2.55, dt * 3);
-        this.cam.z = lerp(this.cam.z, 4.3, dt * 3);
-        this.cam.tx = lerp(this.cam.tx, pan * 0.15, dt * 3);
-        this.cam.ty = lerp(this.cam.ty, 1.85, dt * 3);
+        this.cam.x = lerp(this.cam.x, pan * 0.65, dt * 3);
+        this.cam.y = lerp(this.cam.y, 2.85, dt * 3);
+        this.cam.z = lerp(this.cam.z, 7.2, dt * 3);
+        this.cam.tx = lerp(this.cam.tx, pan * 0.10, dt * 3);
+        this.cam.ty = lerp(this.cam.ty, -0.05, dt * 3);
         this.cam.tz = -10.5;
-        this.cam.fov = lerp(this.cam.fov, 53, dt * 3);
+        this.cam.fov = lerp(this.cam.fov, 49, dt * 3);
         this.saw.sqY = 1 + Math.sin(this.time * 18) * 0.012;
         this.saw.sqX = 1 - Math.sin(this.time * 18) * 0.008;
       } else if (this.state === 'failed' && this.failKind === 'stump') {
@@ -2925,20 +3380,33 @@
       } else {
         const camDt = dt / Math.max(0.22, this.slowMo || 1);
         const pull = this.state === 'aiming' ? clamp((this.aim.range - 6.5) / (this.maxRange() - 6.5), 0, 1) : 0;
-        const bo = Math.min(1, this.boost / 0.6);
-        let desiredY = this.state === 'flying' ? 7.4 : this.state === 'sliding' ? 7.7 : 8.4;
-        let desiredFov = this.state === 'flying' ? 58 : this.state === 'sliding' ? 58 : 57;
-        let backZ = this.state === 'flying' ? 10.6 : 12.0;
-        if (this.state === 'aiming') { desiredY += 0.35 * pull; desiredFov -= 3.5 * pull; backZ -= 0.7 * pull; } // elevated clarity while aiming
-        desiredFov += 9 * bo; backZ += 3.2 * bo; desiredY += 0.7 * bo;                                          // boost: widen + trail
-        const tilt = this.state === 'aiming' ? this.aim.dx * 0.18 : 0;
-        this.cam.x = lerp(this.cam.x, this.saw.x * 0.32 + tilt, clamp(camDt * 5.0, 0, 1));
-        this.cam.y = lerp(this.cam.y, desiredY, clamp(camDt * 5.0, 0, 1));
-        this.cam.z = lerp(this.cam.z, this.saw.z + backZ, clamp(camDt * 6.5, 0, 1));
-        this.cam.tx = lerp(this.cam.tx, this.saw.x * 0.4 + tilt * 1.6, clamp(camDt * 6.5, 0, 1));
-        this.cam.ty = 1.2;
-        this.cam.tz = lerp(this.cam.tz, this.saw.z - 20, clamp(camDt * 6.5, 0, 1));
-        this.cam.fov = lerp(this.cam.fov, desiredFov, clamp(camDt * 4.5, 0, 1));
+        const bo = Math.min(1, this.boost / 0.85);
+        const cz = this.cutZoom || 0;
+        const cw = Math.max(1, this.canvas.clientWidth || 1280);
+        const ch = Math.max(1, this.canvas.clientHeight || 720);
+        const portrait = ch > cw ? clamp((ch / cw) - 1.0, 0, 0.9) : 0;
+        // Elevated ~32-36 deg runner/slicer chase angle: clear separation between logs, stumps, shadows & landing ring
+        let desiredY = (this.state === 'flying' ? 7.4 : this.state === 'sliding' ? 7.8 : 8.6) + portrait * 1.5;
+        let desiredFov = (this.state === 'flying' ? 49 : this.state === 'sliding' ? 49 : 48) + portrait * 4.5;
+        let backZ = (this.state === 'flying' ? 9.8 : this.state === 'sliding' ? 10.2 : 10.6) + portrait * 2.6;
+        if (this.state === 'aiming') { desiredY += 0.55 * pull; desiredFov -= 1.8 * pull; backZ -= 0.4 * pull; }
+        desiredY -= 0.35 * cz; backZ -= 1.0 * cz; desiredFov -= 2.4 * cz;
+        desiredFov += 5.5 * bo; backZ += 1.8 * bo; desiredY += 0.5 * bo;
+        const tilt = this.state === 'aiming' ? this.aim.dx * 0.14 : 0;
+        const sideOff = this.state === 'flying'
+          ? clamp(this.saw.vx * 0.12, -0.6, 0.6)
+          : this.state === 'sliding'
+            ? clamp(this.saw.slideVx * 0.10, -0.5, 0.5)
+            : 0;
+        const targetY = (this.state === 'flying' ? 1.0 : this.state === 'sliding' ? 0.75 : 0.6) + portrait * 0.25;
+        const lookZ = this.state === 'flying' ? -11.0 : this.state === 'sliding' ? -11.5 : -12.0;
+        this.cam.x = lerp(this.cam.x, this.saw.x * 0.36 + tilt + sideOff, clamp(camDt * 5.2, 0, 1));
+        this.cam.y = lerp(this.cam.y, desiredY, clamp(camDt * 5.2, 0, 1));
+        this.cam.z = lerp(this.cam.z, this.saw.z + backZ, clamp(camDt * 6.8, 0, 1));
+        this.cam.tx = lerp(this.cam.tx, this.saw.x * 0.42 + tilt * 1.2, clamp(camDt * 6.8, 0, 1));
+        this.cam.ty = lerp(this.cam.ty, targetY, clamp(camDt * 6.0, 0, 1));
+        this.cam.tz = lerp(this.cam.tz, this.saw.z + lookZ, clamp(camDt * 6.5, 0, 1));
+        this.cam.fov = lerp(this.cam.fov, desiredFov, clamp(camDt * 5.2, 0, 1));
       }
     }
 
@@ -2990,81 +3458,74 @@
       const metal = { spec: 0.86, shininess: 68, rim: 0.35, rimColor: [0.85, 0.92, 1.0] };
       const matte = { spec: 0.28, shininess: 18, rim: 0.25 };
 
-      // ---- sculpted armored motor housing ----
-      // Lower gunmetal crankcase skid plate
-      part(sg.skirt, vib, -0.30, 0.02, 1, 1, 1, gunmetal, metal);
-      // Main core chassis shell
-      part(sg.body, vib, 0.04, 0.0, 1, 1, 1, shell, gloss);
-      // Sleek tapered upper wedge cowl
-      part(sg.cowl, vib, 0.44, 0.08, 1, 1, 1, shell, Object.assign({ emissive: em(0.35) }, gloss));
-      part(g.wedge, vib, 0.46, -0.50, 0.72, 0.28, 0.36, trim, gloss);
-      // Racing vent stripes along top cowl
-      for (const dx of [-0.20, 0, 0.20]) {
-        part(sg.dash, vib + dx, 0.62, -0.02, 0.85, 1.0, 1.65, accentH, { spec: 0.75, emissive: em(0.9 + revving * 1.4) });
+      // ---- sculpted aerodynamic motor housing ----
+      // Sleek compact crankcase belly pan
+      part(sg.skirt, vib, 0, 0, 1, 1, 1, gunmetal, metal);
+      // Sculpted main racing chassis shell
+      part(sg.body, vib, 0, 0, 1, 1, 1, shell, gloss);
+      // Sculpted hunched top air-intake cowl
+      part(sg.cowl, vib, 0, 0.02, 1, 1, 1, shell, Object.assign({ emissive: em(0.32) }, gloss));
+      // Subtle top cowl vent louvers
+      for (const dx of [-0.14, 0, 0.14]) {
+        part(sg.dash, vib + dx, 0.54, 0.02, 0.85, 0.9, 1.55, accentH, { spec: 0.78, emissive: em(0.8 + revving * 1.3) });
       }
-      // Rear fuel cap + oil cap
-      part(sg.cap, vib + 0.24, 0.63, 0.36, 0.95, 1.1, 0.95, brass, chrome);
-      part(g.cylFull, vib - 0.28, 0.22, -0.56, 0.16, 0.12, 0.16, brass, chrome, HP);
-      // Heavy front clutch nose collar & chain-brake shield
-      part(sg.conn, vib, -0.08, -0.62, 1, 1, 1, gunmetal, metal);
-      part(sg.guard, vib, 0.50, -0.58, 1, 1, 1, dark, metal, -0.34);
-      part(g.box, vib, 0.72, -0.65, 0.76, 0.06, 0.08, accentH, { spec: 0.65, emissive: em(1.1) }, -0.34);
+      // Machined brass fuel cap + front oil cap
+      part(sg.cap, vib + 0.18, 0.48, 0.36, 0.85, 1.0, 0.85, brass, chrome);
+      part(g.cylFull, vib - 0.22, 0.16, -0.58, 0.13, 0.10, 0.13, brass, chrome, HP);
+      // Armored clutch nose collar & low-profile chain-brake shield
+      part(sg.conn, vib, -0.09, -0.62, 1, 1, 1, gunmetal, metal);
+      part(sg.guard, vib, 0.40, -0.58, 1, 1, 1, dark, metal, -0.38);
+      part(g.box, vib, 0.58, -0.64, 0.60, 0.05, 0.065, accentH, { spec: 0.65, emissive: em(1.0) }, -0.38);
 
-      // Twin angled chrome exhaust pipes shooting out the rear-top sides!
+      // Twin compact chrome exhaust tips tucked tightly at rear shoulders
       for (const sd of [-1, 1]) {
-        part(g.cylFull, vib + sd * 0.36, 0.42, 0.60, 0.14, 0.52, 0.14, dark, metal, 0.62, sd * 0.22, 0);
-        part(g.cylFull, vib + sd * 0.40, 0.58, 0.76, 0.16, 0.14, 0.16, steel, chrome, 0.62, sd * 0.22, 0);
-        // Inner hot exhaust glow when revving or fever
+        part(g.cylFull, vib + sd * 0.28, 0.26, 0.54, 0.12, 0.36, 0.12, dark, metal, 0.68, sd * 0.18, 0);
+        part(g.cylFull, vib + sd * 0.31, 0.36, 0.66, 0.135, 0.10, 0.135, steel, chrome, 0.68, sd * 0.18, 0);
         if (revving > 0.25 || fever) {
-          part(g.sphere, vib + sd * 0.41, 0.62, 0.82, 0.11, 0.11, 0.11, fever ? [1.0, 0.72, 0.15] : [0.35, 0.92, 1.0], { unlit: true });
+          part(g.sphere, vib + sd * 0.32, 0.39, 0.71, 0.09, 0.09, 0.09, fever ? [1.0, 0.72, 0.15] : [0.35, 0.92, 1.0], { unlit: true });
         }
       }
 
-      // Twin menacing steel bucking spikes (felling dogs!) flanking the guide bar root
+      // Twin razor-sharp steel bucking spikes (felling dogs!) flanking guide bar root
       for (const sd of [-1, 1]) {
         for (let k = 0; k < 2; k++) {
-          part(g.wedge, vib + sd * 0.22, -0.02 - k * 0.22, -0.78, 0.055, 0.16, 0.28, steel, chrome, 0.3 + k * 0.1, 0, 0);
+          part(g.wedge, vib + sd * 0.17, -0.02 - k * 0.20, -0.78, 0.048, 0.15, 0.26, steel, chrome, 0.3 + k * 0.1, 0, 0);
         }
       }
 
-      // ---- sleek connected top wrap handle & rear trigger pistol grip (no floating pieces) ----
+      // ---- sleek low-slung wrap handle & ergonomic rear pistol grip ----
       part(sg.arch, vib, 0, 0, 1, 1, 1, accentH, gloss);
       part(sg.grip1, vib, 0, 0, 1, 1, 1, accentH, gloss);
       part(sg.grip2, vib, 0, 0, 1, 1, 1, gripC, metal);
 
-      // ---- fierce charismatic side armor plates & glowing optics visor ----
+      // ---- flush side armor plates, recoil drum & sharp angled glowing visor slit ----
       const st = this.state;
       const failed = st === 'failed';
       const eyeGlow = failed ? [1.0, 0.22, 0.20] : fever ? [1.0, 0.86, 0.18] : skin.eye;
       const bt = this.time % 3.8;
       const blink = bt < 0.11 ? Math.sin((bt / 0.11) * Math.PI) : 0;
-      const open = failed ? 0.28 : Math.max(1 - blink * 0.88, 0.15);
-      const slitTilt = st === 'aiming' ? 0.24 : st === 'flying' ? 0.28 : 0.12;
+      const open = failed ? 0.30 : Math.max(1 - blink * 0.88, 0.18);
+      const slitTilt = st === 'aiming' ? 0.26 : st === 'flying' ? 0.30 : 0.16;
+      const flk = 0.315; // exact outer bevel flank of sculpted chassis
 
       for (const sd of [-1, 1]) {
-        // Side intake armor + recoil vent slats
-        part(sg.panel, vib + sd * 0.48, -0.01, 0.22, 1, 1, 1, trim, gloss);
-        for (const vy of [0.16, 0.02, -0.12]) {
-          part(sg.slot, vib + sd * 0.54, vy, 0.22, 1, 1, 1, dark, matte);
+        // Clean recessed circular starter drum + subtle machined vent louvers (no chunky square blocks!)
+        part(g.cylFull, vib + sd * (flk + 0.008), -0.02, 0.22, 0.42, 0.036, 0.42, trim, gloss, 0, 0, HP);
+        part(g.cylFull, vib + sd * (flk + 0.020), -0.02, 0.22, 0.24, 0.038, 0.24, gunmetal, chrome, 0, 0, HP);
+        part(g.cylFull, vib + sd * (flk + 0.028), -0.02, 0.22, 0.11, 0.032, 0.11, dark, matte, 0, 0, HP);
+        for (const vy of [0.07, 0.0, -0.07]) {
+          part(sg.slot, vib + sd * (flk + 0.012), vy, 0.22, 0.42, 0.62, 0.48, dark, matte);
         }
-        // Hex bolts on corners
-        for (const rz2 of [-0.04, 0.48]) {
-          for (const ry2 of [0.22, -0.24]) {
-            part(g.sphere, vib + sd * 0.545, ry2, rz2, 0.06, 0.06, 0.06, steel, chrome);
-          }
-        }
-        // Front recessed dark visor bezel + fierce glowing angular optic eye!
-        part(sg.plate, vib + sd * 0.47, 0.06, -0.32, 1, 1, 1, dark, metal);
-        // Subtle metallic brow ridge
-        part(g.box, vib + sd * 0.525, 0.22, -0.32, 0.05, 0.08, 0.44, gunmetal, metal, sd * -slitTilt);
-        // Glowing fierce eye lens (clean angled futuristic optic)
-        part(g.box, vib + sd * 0.515, 0.08, -0.33, 0.05, 0.16 * open, 0.34, eyeGlow, { unlit: true }, sd * -slitTilt);
-        // Sharp white glint core
+        // Sleek tapered anodized racing stripe sweeping from nose to rear starter
+        part(g.box, vib + sd * (flk + 0.008), 0.19, 0.02, 0.026, 0.044, 0.88, skin.accent, { spec: 0.82, emissive: em(0.55) });
+        // Clean flush supercar-style angled glowing optic visor slit directly on sculpted front cheek
+        part(g.box, vib + sd * (flk + 0.010), 0.05, -0.38, 0.028, 0.115, 0.34, dark, metal, sd * -slitTilt);
+        part(g.box, vib + sd * (flk + 0.020), 0.05, -0.39, 0.024, 0.056 * open, 0.26, eyeGlow, { unlit: true }, sd * -slitTilt);
         if (open > 0.35) {
-          part(g.box, vib + sd * 0.542, 0.10, -0.40, 0.025, 0.055 * open, 0.10, white, { unlit: true }, sd * -slitTilt);
+          part(g.box, vib + sd * (flk + 0.029), 0.055, -0.45, 0.014, 0.024 * open, 0.075, white, { unlit: true }, sd * -slitTilt);
         }
-        // Subtle lower cheek vent accent stripe
-        part(g.box, vib + sd * 0.505, -0.15, -0.32, 0.04, 0.055, 0.36, accentH, { spec: 0.6, emissive: em(1.1) });
+        // Subtle lower cheek intake accent
+        part(g.box, vib + sd * (flk + 0.010), -0.13, -0.36, 0.024, 0.032, 0.26, accentH, { spec: 0.65, emissive: em(0.9) });
       }
 
       // ---- skin-specific premium 3D silhouette attachments (all flush-mounted to the chassis!) ----
@@ -3076,223 +3537,186 @@
         case 'viper': {
           const acid = [0.36, 1.0, 0.18], acidHi = [0.80, 1.0, 0.12], fangCol = [0.96, 0.98, 0.90];
           const flick = Math.sin(T * 7.5) > 0.55 ? 1 : 0.15;
-          // Flared cobra hood armor plates wrapped flush around cowl shoulders
           for (const sd of [-1, 1]) {
-            part(g.wedge, vib + sd * 0.44, 0.34, -0.10, 0.28, 0.54, 0.72, shell, gloss, -0.12, sd * 0.32, sd * -0.42);
-            part(g.box, vib + sd * 0.54, 0.30, -0.14, 0.06, 0.28, 0.44, acid, { unlit: true }, -0.12, sd * 0.32, sd * -0.42);
-            // Glowing yellow-acid slit accent along hood rim
-            part(g.box, vib + sd * 0.60, 0.42, -0.18, 0.04, 0.06, 0.50, acidHi, { unlit: true }, -0.12, sd * 0.32, sd * -0.42);
-            // Curved ivory front venom fangs shooting forward off nose collar
-            part(g.wedge, vib + sd * 0.24, -0.10, -0.80, 0.09, 0.32, 0.30, fangCol, chrome, 0.32, sd * 0.08, sd * -0.10);
-            // Dripping toxic green venom tips on fangs
-            part(g.sphere, vib + sd * 0.25, -0.26, -0.95, 0.085, 0.12 * (0.85 + 0.35 * pulse), 0.085, acid, { unlit: true });
-            // Twin pressurized venom canister tanks bolted flush on upper rear flanks
-            part(g.cylFull, vib + sd * 0.46, 0.34, 0.34, 0.20, 0.52, 0.20, dark, metal, 1.32, 0, 0);
-            part(g.cylFull, vib + sd * 0.46, 0.34, 0.34, 0.15, 0.36, 0.15, acid, { unlit: true, emissive: [0.3, 1.0 * pulse, 0.1] }, 1.32, 0, 0);
-            part(g.cylFull, vib + sd * 0.46, 0.27, 0.56, 0.22, 0.07, 0.22, steel, chrome, 1.32, 0, 0);
-            part(g.cylFull, vib + sd * 0.46, 0.41, 0.12, 0.22, 0.07, 0.22, steel, chrome, 1.32, 0, 0);
-            // Glowing toxic energy rails hugging guide bar edges
-            part(g.box, 0, -0.10 + sd * 0.265, -1.50, 0.175, 0.04, 1.66, acid, { unlit: true });
+            part(g.wedge, vib + sd * 0.34, 0.28, -0.10, 0.22, 0.46, 0.66, shell, gloss, -0.12, sd * 0.30, sd * -0.42);
+            part(g.box, vib + sd * 0.42, 0.24, -0.14, 0.05, 0.24, 0.40, acid, { unlit: true }, -0.12, sd * 0.30, sd * -0.42);
+            part(g.box, vib + sd * 0.46, 0.35, -0.18, 0.035, 0.05, 0.44, acidHi, { unlit: true }, -0.12, sd * 0.30, sd * -0.42);
+            part(g.wedge, vib + sd * 0.19, -0.10, -0.78, 0.08, 0.28, 0.26, fangCol, chrome, 0.32, sd * 0.08, sd * -0.10);
+            part(g.sphere, vib + sd * 0.20, -0.24, -0.92, 0.075, 0.11 * (0.85 + 0.35 * pulse), 0.075, acid, { unlit: true });
+            part(g.cylFull, vib + sd * 0.35, 0.26, 0.32, 0.17, 0.46, 0.17, dark, metal, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.35, 0.26, 0.32, 0.12, 0.32, 0.12, acid, { unlit: true, emissive: [0.3, 1.0 * pulse, 0.1] }, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.35, 0.20, 0.52, 0.19, 0.06, 0.19, steel, chrome, 1.32, 0, 0);
+            part(g.cylFull, vib + sd * 0.35, 0.32, 0.12, 0.19, 0.06, 0.19, steel, chrome, 1.32, 0, 0);
+            part(g.box, 0, -0.10 + sd * 0.24, -1.48, 0.14, 0.036, 1.62, acid, { unlit: true });
           }
-          // Sharp glowing acid-lime viper dorsal spines down the back
           for (let i = 0; i < 6; i++) {
-            const h = 0.28 - i * 0.025;
-            part(g.wedge, vib, 0.62 + h * 0.32, -0.34 + i * 0.18, 0.095, h, 0.16, i % 2 === 0 ? acid : acidHi, { unlit: true }, 0.38);
+            const h = 0.24 - i * 0.022;
+            part(g.wedge, vib, 0.48 + h * 0.32, -0.32 + i * 0.16, 0.085, h, 0.14, i % 2 === 0 ? acid : acidHi, { unlit: true }, 0.38);
           }
-          // Darting forked crimson serpent tongue flicking from beneath nose collar
-          part(g.box, vib, -0.28, -0.68 - flick * 0.26, 0.045, 0.025, 0.38 * flick + 0.10, [1.0, 0.10, 0.28], { unlit: true }, 0.12);
-          part(g.box, vib - 0.045, -0.30, -0.84 - flick * 0.34, 0.03, 0.025, 0.14, [1.0, 0.10, 0.28], { unlit: true }, 0.12, 0.42);
-          part(g.box, vib + 0.045, -0.30, -0.84 - flick * 0.34, 0.03, 0.025, 0.14, [1.0, 0.10, 0.28], { unlit: true }, 0.12, -0.42);
+          part(g.box, vib, -0.26, -0.68 - flick * 0.24, 0.04, 0.022, 0.36 * flick + 0.09, [1.0, 0.10, 0.28], { unlit: true }, 0.12);
+          part(g.box, vib - 0.04, -0.28, -0.82 - flick * 0.32, 0.026, 0.022, 0.13, [1.0, 0.10, 0.28], { unlit: true }, 0.12, 0.42);
+          part(g.box, vib + 0.04, -0.28, -0.82 - flick * 0.32, 0.026, 0.022, 0.13, [1.0, 0.10, 0.28], { unlit: true }, 0.12, -0.42);
           break;
         }
         case 'cat':
           for (const sd of [-1, 1]) {
-            part(g.wedge, vib + sd * 0.28, 0.62, 0.04, 0.20, 0.38, 0.28, shell, gloss, 0, sd * 0.18, sd * -0.14);
-            part(g.wedge, vib + sd * 0.28, 0.61, -0.02, 0.11, 0.24, 0.16, [1.0, 0.66, 0.80], matte, 0, sd * 0.18, sd * -0.14);
-            // Cute whisker bars attached directly to front cheek bezels
-            for (const wy of [0.02, -0.08]) {
-              part(g.box, vib + sd * 0.56, wy, -0.42, 0.18, 0.025, 0.025, white, { unlit: true }, 0, sd * 0.18, sd * (wy > 0 ? -0.12 : 0.12));
+            part(g.wedge, vib + sd * 0.21, 0.48, 0.04, 0.17, 0.32, 0.24, shell, gloss, 0, sd * 0.16, sd * -0.14);
+            part(g.wedge, vib + sd * 0.21, 0.47, -0.01, 0.095, 0.20, 0.14, [1.0, 0.66, 0.80], matte, 0, sd * 0.16, sd * -0.14);
+            for (const wy of [0.02, -0.07]) {
+              part(g.box, vib + sd * 0.43, wy, -0.40, 0.16, 0.022, 0.022, white, { unlit: true }, 0, sd * 0.18, sd * (wy > 0 ? -0.12 : 0.12));
             }
           }
-          // Golden collar bell charm centered on front nose
-          part(g.sphere, vib, -0.22, -0.62, 0.16, 0.16, 0.14, gold, chrome);
-          // Smooth animated curved tail rooted directly in rear body
+          part(g.sphere, vib, -0.20, -0.64, 0.14, 0.14, 0.12, gold, chrome);
           for (let i = 0; i < 6; i++) {
-            const tx = Math.sin(T * 4.5 + i * 0.65) * 0.06 * i;
-            part(g.sphere, vib + tx, -0.24 + i * 0.05, 0.58 + i * 0.13, 0.15 - i * 0.012, 0.15 - i * 0.012, 0.15 - i * 0.012, i > 3 ? white : shell, gloss);
+            const tx = Math.sin(T * 4.5 + i * 0.65) * 0.055 * i;
+            part(g.sphere, vib + tx, -0.20 + i * 0.045, 0.56 + i * 0.12, 0.13 - i * 0.011, 0.13 - i * 0.011, 0.13 - i * 0.011, i > 3 ? white : shell, gloss);
           }
           break;
         case 'bear':
           for (const sd of [-1, 1]) {
-            part(g.sphere, vib + sd * 0.32, 0.64, 0.04, 0.28, 0.28, 0.16, shell, gloss);
-            part(g.sphere, vib + sd * 0.32, 0.64, -0.03, 0.15, 0.15, 0.09, [0.46, 0.26, 0.14], matte);
-            // Brass-riveted lumberjack side armor straps
-            part(g.box, vib + sd * 0.49, 0.02, 0.02, 0.05, 0.68, 0.14, brass, chrome);
-            part(g.sphere, vib + sd * 0.53, 0.24, 0.02, 0.055, 0.055, 0.055, steel, chrome);
-            part(g.sphere, vib + sd * 0.53, -0.20, 0.02, 0.055, 0.055, 0.055, steel, chrome);
+            part(g.sphere, vib + sd * 0.24, 0.50, 0.04, 0.24, 0.24, 0.14, shell, gloss);
+            part(g.sphere, vib + sd * 0.24, 0.50, -0.02, 0.13, 0.13, 0.08, [0.46, 0.26, 0.14], matte);
+            part(g.box, vib + sd * 0.34, 0.02, 0.02, 0.04, 0.60, 0.12, brass, chrome);
+            part(g.sphere, vib + sd * 0.375, 0.22, 0.02, 0.045, 0.045, 0.045, steel, chrome);
+            part(g.sphere, vib + sd * 0.375, -0.18, 0.02, 0.045, 0.045, 0.045, steel, chrome);
           }
-          // Crimson lumberjack scarf wrapped snugly around front collar
-          part(g.box, vib, 0.22, -0.58, 0.96, 0.14, 0.16, [0.88, 0.14, 0.14], matte);
-          part(g.wedge, vib + 0.36, -0.02, -0.58, 0.18, 0.36, 0.10, [0.88, 0.14, 0.14], matte, -0.15, 0, -0.25);
-          // Stubby bear tail
-          part(g.sphere, vib, -0.22, 0.62, 0.22, 0.22, 0.20, trim, matte);
+          part(g.box, vib, 0.18, -0.58, 0.72, 0.12, 0.14, [0.88, 0.14, 0.14], matte);
+          part(g.wedge, vib + 0.28, -0.02, -0.58, 0.14, 0.32, 0.09, [0.88, 0.14, 0.14], matte, -0.15, 0, -0.25);
+          part(g.sphere, vib, -0.18, 0.60, 0.18, 0.18, 0.16, trim, matte);
           break;
         case 'shark':
         case 'goldshark': {
           const isGold = sty === 'goldshark';
           const finMat = isGold ? chrome : gloss;
           const finTrim = isGold ? [1.0, 0.22, 0.14] : trim;
-          // Massive swept dorsal shark fin rooted firmly into cowl spine
-          part(g.wedge, vib, 0.72, 0.08, 0.11, 0.68, 0.64, shell, finMat, 0.24);
-          if (isGold) part(g.wedge, vib, 0.72, 0.22, 0.06, 0.52, 0.18, [1.0, 0.92, 0.35], { unlit: true }, 0.28);
+          part(g.wedge, vib, 0.58, 0.06, 0.095, 0.58, 0.58, shell, finMat, 0.24);
+          if (isGold) part(g.wedge, vib, 0.58, 0.18, 0.05, 0.44, 0.16, [1.0, 0.92, 0.35], { unlit: true }, 0.28);
           for (const sd of [-1, 1]) {
-            // Pectoral fins seated flush INTO the lower side hull (no floating gap)
-            part(g.wedge, vib + sd * 0.56, -0.14, 0.08, 0.42, 0.09, 0.46, finTrim, finMat, 0, sd * -0.36, sd * -0.22);
-            // 3 sculpted recessed shark gill slits per flank
+            part(g.wedge, vib + sd * 0.42, -0.12, 0.08, 0.38, 0.08, 0.42, finTrim, finMat, 0, sd * -0.36, sd * -0.22);
             for (let k = 0; k < 3; k++) {
-              part(g.box, vib + sd * 0.49, 0.04, -0.10 + k * 0.12, 0.05, 0.28, 0.045, isGold ? [0.42, 0.06, 0.04] : dark, matte, 0.16);
+              part(g.box, vib + sd * 0.34, 0.03, -0.10 + k * 0.11, 0.04, 0.24, 0.04, isGold ? [0.42, 0.06, 0.04] : dark, matte, 0.16);
             }
-            // Serrated triangular jaw teeth along front lower nose
             for (let k = 0; k < 3; k++) {
-              part(g.wedge, vib + sd * 0.26, -0.18, -0.66 - k * 0.12, 0.07, 0.16, 0.09, white, chrome, -0.2);
+              part(g.wedge, vib + sd * 0.20, -0.16, -0.66 - k * 0.11, 0.06, 0.14, 0.08, white, chrome, -0.2);
             }
           }
-          // Vertical rear tail fluke anchored behind body
-          part(g.wedge, vib, 0.12, 0.72, 0.09, 0.48, 0.36, shell, finMat, -0.28);
-          part(g.wedge, vib, -0.18, 0.70, 0.08, 0.30, 0.28, finTrim, finMat, 0.36);
+          part(g.wedge, vib, 0.10, 0.68, 0.08, 0.42, 0.32, shell, finMat, -0.28);
+          part(g.wedge, vib, -0.16, 0.66, 0.07, 0.26, 0.24, finTrim, finMat, 0.36);
           break;
         }
         case 'dragon':
         case 'demon': {
           const molten = [1.0, 0.46, 0.06];
           for (const sd of [-1, 1]) {
-            // Thick swept curved horns rooted firmly into cowl brow
-            part(g.wedge, vib + sd * 0.28, 0.62, -0.02, 0.14, 0.38, 0.22, dark, gloss, -0.45, sd * 0.24, sd * -0.28);
-            part(g.wedge, vib + sd * 0.40, 0.80, 0.16, 0.10, 0.28, 0.16, molten, { unlit: true }, -0.68, sd * 0.34, sd * -0.42);
-            // Glowing magma lava core fissures embedded flush in side armor
-            part(g.box, vib + sd * 0.495, 0.04, 0.12, 0.045, 0.34, 0.09, molten, { unlit: true }, 0.45);
-            part(g.box, vib + sd * 0.495, -0.08, 0.30, 0.045, 0.26, 0.08, [1.0, 0.82, 0.18], { unlit: true }, -0.52);
-            // Pulsing molten exhaust jets
-            part(g.sphere, vib + sd * 0.40, 0.62, 0.84, 0.13 * (0.9 + 0.25 * pulse), 0.13 * (0.9 + 0.25 * pulse), 0.20, molten, { unlit: true });
+            part(g.wedge, vib + sd * 0.22, 0.48, -0.02, 0.12, 0.34, 0.20, dark, gloss, -0.45, sd * 0.24, sd * -0.28);
+            part(g.wedge, vib + sd * 0.32, 0.64, 0.14, 0.085, 0.24, 0.14, molten, { unlit: true }, -0.68, sd * 0.34, sd * -0.42);
+            part(g.box, vib + sd * 0.345, 0.03, 0.10, 0.04, 0.28, 0.08, molten, { unlit: true }, 0.45);
+            part(g.box, vib + sd * 0.345, -0.07, 0.26, 0.04, 0.22, 0.07, [1.0, 0.82, 0.18], { unlit: true }, -0.52);
+            part(g.sphere, vib + sd * 0.32, 0.40, 0.72, 0.11 * (0.9 + 0.25 * pulse), 0.11 * (0.9 + 0.25 * pulse), 0.17, molten, { unlit: true });
           }
-          // Jagged blazing lava spine ridge
           for (let i = 0; i < 6; i++) {
-            part(g.wedge, vib, 0.64, -0.32 + i * 0.18, 0.12, 0.26 + (i % 2) * 0.08, 0.16, i % 2 === 0 ? molten : [1.0, 0.85, 0.18], { unlit: true }, 0.35);
+            part(g.wedge, vib, 0.50, -0.30 + i * 0.16, 0.10, 0.22 + (i % 2) * 0.07, 0.14, i % 2 === 0 ? molten : [1.0, 0.85, 0.18], { unlit: true }, 0.35);
           }
           break;
         }
         case 'robot':
-          // Spinning dorsal turbine core flush on rear cowl
-          part(g.cylFull, vib, 0.63, 0.26, 0.44, 0.10, 0.44, steel, chrome, 0, T * 3.0, 0);
-          part(g.cylFull, vib, 0.69, 0.26, 0.18, 0.08, 0.18, [1.0, 0.42, 0.08], { unlit: true });
-          // Orange cyclops visor strip across front brow
-          part(g.box, vib, 0.46, -0.44, 0.64, 0.12, 0.12, dark, metal);
-          part(g.box, vib, 0.46, -0.49, 0.56, 0.065, 0.05, [1.0, 0.45, 0.10], { unlit: true });
-          // Flush shoulder missile pods + swept cyber antennae
+          part(g.cylFull, vib, 0.50, 0.22, 0.36, 0.09, 0.36, steel, chrome, 0, T * 3.0, 0);
+          part(g.cylFull, vib, 0.55, 0.22, 0.15, 0.07, 0.15, [1.0, 0.42, 0.08], { unlit: true });
+          part(g.box, vib, 0.38, -0.44, 0.50, 0.10, 0.10, dark, metal);
+          part(g.box, vib, 0.38, -0.48, 0.42, 0.05, 0.04, [1.0, 0.45, 0.10], { unlit: true });
           for (const sd of [-1, 1]) {
-            part(g.box, vib + sd * 0.48, 0.34, 0.08, 0.24, 0.22, 0.50, gunmetal, metal);
-            part(g.cylFull, vib + sd * 0.48, 0.34, -0.18, 0.12, 0.14, 0.12, [1.0, 0.22, 0.12], { unlit: true }, HP);
-            part(g.cylFull, vib + sd * 0.26, 0.72, 0.42, 0.04, 0.40, 0.04, steel, chrome, -0.35, 0, sd * -0.18);
-            part(g.sphere, vib + sd * 0.30, 0.88, 0.49, 0.065, 0.065, 0.065, [0.24, 0.96, 1.0], { unlit: true });
+            part(g.box, vib + sd * 0.36, 0.26, 0.08, 0.18, 0.18, 0.44, gunmetal, metal);
+            part(g.cylFull, vib + sd * 0.36, 0.26, -0.15, 0.10, 0.12, 0.10, [1.0, 0.22, 0.12], { unlit: true }, HP);
+            part(g.cylFull, vib + sd * 0.20, 0.58, 0.38, 0.035, 0.34, 0.035, steel, chrome, -0.35, 0, sd * -0.18);
+            part(g.sphere, vib + sd * 0.24, 0.72, 0.44, 0.055, 0.055, 0.055, [0.24, 0.96, 1.0], { unlit: true });
           }
           break;
         case 'crown': {
-          // Royal velvet base + ornate golden crown flush on cowl
-          part(g.cylFull, vib, 0.62, 0.04, 0.54, 0.16, 0.54, [0.42, 0.10, 0.68], matte);
-          part(g.cylFull, vib, 0.68, 0.04, 0.60, 0.14, 0.60, gold, chrome);
+          part(g.cylFull, vib, 0.50, 0.04, 0.44, 0.14, 0.44, [0.42, 0.10, 0.68], matte);
+          part(g.cylFull, vib, 0.55, 0.04, 0.50, 0.12, 0.50, gold, chrome);
           const jewels = [[1.0, 0.16, 0.32], [0.18, 0.68, 1.0], [0.20, 0.96, 0.42]];
           for (let i = 0; i < 6; i++) {
             const a = (i / 6) * Math.PI * 2;
-            const cx = Math.cos(a) * 0.24, cz = Math.sin(a) * 0.24;
-            part(g.wedge, vib + cx, 0.86, 0.04 + cz, 0.11, 0.22, 0.11, gold, chrome);
-            part(g.sphere, vib + cx, 0.98, 0.04 + cz, 0.06, 0.06, 0.06, gold, chrome);
-            part(g.sphere, vib + Math.cos(a) * 0.30, 0.68, 0.04 + Math.sin(a) * 0.30, 0.075, 0.075, 0.075, jewels[i % 3], { unlit: true });
+            const cx = Math.cos(a) * 0.20, cz = Math.sin(a) * 0.20;
+            part(g.wedge, vib + cx, 0.70, 0.04 + cz, 0.095, 0.19, 0.095, gold, chrome);
+            part(g.sphere, vib + cx, 0.80, 0.04 + cz, 0.05, 0.05, 0.05, gold, chrome);
+            part(g.sphere, vib + Math.cos(a) * 0.25, 0.55, 0.04 + Math.sin(a) * 0.25, 0.06, 0.06, 0.06, jewels[i % 3], { unlit: true });
           }
-          // Golden laurel side crests flush on hull
           for (const sd of [-1, 1]) {
-            part(g.box, vib + sd * 0.495, -0.02, -0.02, 0.04, 0.10, 0.68, gold, chrome);
-            part(g.wedge, vib + sd * 0.50, 0.06, 0.36, 0.05, 0.20, 0.24, gold, chrome, -0.35);
+            part(g.box, vib + sd * 0.345, -0.02, -0.02, 0.035, 0.085, 0.60, gold, chrome);
+            part(g.wedge, vib + sd * 0.35, 0.05, 0.32, 0.04, 0.18, 0.22, gold, chrome, -0.35);
           }
           break;
         }
         case 'punk':
           for (let i = 0; i < 7; i++) {
-            const h = 0.46 - Math.abs(i - 3) * 0.045;
+            const h = 0.40 - Math.abs(i - 3) * 0.04;
             const col = [[1.0, 0.12, 0.58], [0.2, 1.0, 0.5], [0.25, 0.9, 1.0]][i % 3];
-            part(g.wedge, vib, 0.62 + h * 0.32, -0.36 + i * 0.18, 0.11, h, 0.16, col, { unlit: true });
+            part(g.wedge, vib, 0.50 + h * 0.30, -0.34 + i * 0.16, 0.095, h, 0.14, col, { unlit: true });
           }
-          // Chrome pyramid collar studs along side panels
           for (const sd of [-1, 1]) {
             for (let k = 0; k < 4; k++) {
-              part(g.wedge, vib + sd * 0.52, -0.22, -0.22 + k * 0.22, 0.10, 0.10, 0.10, steel, chrome, 0, 0, sd * -HP);
+              part(g.wedge, vib + sd * 0.37, -0.20, -0.20 + k * 0.20, 0.085, 0.085, 0.085, steel, chrome, 0, 0, sd * -HP);
             }
           }
           break;
         case 'ufo': {
           const cyan = [0.28, 0.96, 1.0], mag = [1.0, 0.24, 0.80];
-          // Domed cockpit canopy seated flush on top cowl
-          part(g.sphere, vib, 0.58, 0.04, 0.52, 0.32, 0.58, cyan, { spec: 1.0, shininess: 96, emissive: [0.12, 0.46, 0.62] });
-          // Sleek dual tilted planetary rings + 2 orbiting moons
-          part(g.cylFull, vib, 0.16, 0.06, 1.72, 0.045, 1.72, cyan, { unlit: true }, 0.14, T * 1.4, 0.18);
-          part(g.cylFull, vib, 0.16, 0.06, 1.98, 0.03, 1.98, mag, { unlit: true }, 0.14, -T * 1.1, 0.18);
+          part(g.sphere, vib, 0.46, 0.04, 0.42, 0.28, 0.50, cyan, { spec: 1.0, shininess: 96, emissive: [0.12, 0.46, 0.62] });
+          part(g.cylFull, vib, 0.14, 0.06, 1.48, 0.04, 1.48, cyan, { unlit: true }, 0.14, T * 1.4, 0.18);
+          part(g.cylFull, vib, 0.14, 0.06, 1.72, 0.028, 1.72, mag, { unlit: true }, 0.14, -T * 1.1, 0.18);
           for (let m = 0; m < 2; m++) {
             const ang = T * 2.4 + m * Math.PI;
-            part(g.sphere, vib + Math.cos(ang) * 0.96, 0.16 + Math.sin(ang) * 0.16, 0.06 + Math.sin(ang) * 0.96, 0.11, 0.11, 0.11, m === 0 ? white : mag, { unlit: true });
+            part(g.sphere, vib + Math.cos(ang) * 0.82, 0.14 + Math.sin(ang) * 0.14, 0.06 + Math.sin(ang) * 0.82, 0.095, 0.095, 0.095, m === 0 ? white : mag, { unlit: true });
           }
           break;
         }
         case 'halo': {
           const flapH = Math.sin(T * 5.2) * 0.12;
-          // Double golden floating halo centered nicely above top bar
-          part(g.cylFull, vib, 1.08, 0.04, 0.84, 0.055, 0.84, gold, { unlit: true }, 0.12, 0, 0);
-          part(g.cylFull, vib, 1.16, 0.04, 0.58, 0.035, 0.58, white, { unlit: true }, -0.10, 0, 0);
-          // Layered sculpted multi-feather angel wings rooted flush into rear shoulders
+          part(g.cylFull, vib, 0.92, 0.04, 0.72, 0.05, 0.72, gold, { unlit: true }, 0.12, 0, 0);
+          part(g.cylFull, vib, 1.00, 0.04, 0.50, 0.032, 0.50, white, { unlit: true }, -0.10, 0, 0);
           for (const sd of [-1, 1]) {
             for (let f = 0; f < 4; f++) {
-              const span = 0.52 - f * 0.07;
-              part(g.wedge, vib + sd * (0.48 + f * 0.12), 0.34 - f * 0.08, 0.22 + f * 0.10, span, 0.10, 0.24, f % 2 === 0 ? white : [1.0, 0.94, 0.72], { emissive: em(0.9), spec: 0.7 }, 0.15, sd * (0.28 + f * 0.08), sd * (-0.18 + flapH));
+              const span = 0.46 - f * 0.06;
+              part(g.wedge, vib + sd * (0.36 + f * 0.10), 0.28 - f * 0.07, 0.20 + f * 0.09, span, 0.085, 0.22, f % 2 === 0 ? white : [1.0, 0.94, 0.72], { emissive: em(0.9), spec: 0.7 }, 0.15, sd * (0.28 + f * 0.08), sd * (-0.18 + flapH));
             }
           }
-          // Glowing sapphire chest gem centered on front nose collar
-          part(g.gem, vib, 0.08, -0.62, 0.18, 0.18, 0.14, [0.24, 0.86, 1.0], { unlit: true });
+          part(g.gem, vib, 0.06, -0.62, 0.15, 0.15, 0.12, [0.24, 0.86, 1.0], { unlit: true });
           break;
         }
         case 'rocket':
           for (const sd of [-1, 1]) {
-            // Swept delta spoiler fins flush on shoulders
-            part(g.wedge, vib + sd * 0.50, 0.24, 0.24, 0.36, 0.10, 0.58, accentH, gloss, 0.08, 0, sd * -0.24);
-            // Heavy rear-flank jet afterburner thruster pods bolted straight onto hull
-            part(g.cylFull, vib + sd * 0.48, -0.04, 0.34, 0.28, 0.68, 0.28, steel, chrome, HP);
-            part(g.cylFull, vib + sd * 0.48, -0.04, 0.68, 0.32, 0.10, 0.32, dark, metal, HP);
-            // Pulsing cyan/orange jet exhaust flame cones tapering rearward from nozzle
-            const fl = 0.44 + 0.20 * pulse + (revving * 0.28);
-            part(g.wedge, vib + sd * 0.48, -0.04, 0.72 + fl * 0.48, 0.20, 0.20, fl, [0.24, 0.94, 1.0], { unlit: true }, 0, Math.PI, 0);
-            part(g.wedge, vib + sd * 0.48, -0.04, 0.70 + fl * 0.28, 0.12, 0.12, fl * 0.62, white, { unlit: true }, 0, Math.PI, 0);
+            part(g.wedge, vib + sd * 0.36, 0.20, 0.20, 0.30, 0.085, 0.52, accentH, gloss, 0.08, 0, sd * -0.24);
+            part(g.cylFull, vib + sd * 0.36, -0.04, 0.30, 0.24, 0.60, 0.24, steel, chrome, HP);
+            part(g.cylFull, vib + sd * 0.36, -0.04, 0.60, 0.28, 0.09, 0.28, dark, metal, HP);
+            const fl = 0.40 + 0.18 * pulse + (revving * 0.24);
+            part(g.wedge, vib + sd * 0.36, -0.04, 0.64 + fl * 0.48, 0.18, 0.18, fl, [0.24, 0.94, 1.0], { unlit: true }, 0, Math.PI, 0);
+            part(g.wedge, vib + sd * 0.36, -0.04, 0.62 + fl * 0.28, 0.11, 0.11, fl * 0.62, white, { unlit: true }, 0, Math.PI, 0);
           }
           break;
         default: break;
       }
 
-      // ---- razor-sharp long guide bar + spinning nose sprocket wheel ----
+      // ---- razor-sharp tapered steel guide bar + spinning nose sprocket wheel ----
       const by = -0.10, nz = -2.52;
-      // Outer metallic steel blade core
-      part(sg.bar, 0, by, -1.56, 1, 1, 1, steel, chrome);
-      // Recessed anodized color channel racing stripe
-      part(sg.inset, 0, by, -1.48, 1, 1, 1, fever ? [1.0, 0.82, 0.18] : blade, {
-        spec: 0.85, shininess: 68, rim: 0.55,
-        emissive: fever ? [0.75, 0.45, 0.04] : em(1.8 + revving * 1.5),
+      // Tapered brushed-steel guide bar (exact local coords -0.58 to -2.52)
+      part(sg.bar, 0, by, 0, 1, 1, 1, steel, chrome);
+      // Recessed anodized tapered racing channel
+      part(sg.inset, 0, by, 0, 1, 1, 1, fever ? [1.0, 0.82, 0.18] : blade, {
+        spec: 0.88, shininess: 72, rim: 0.58,
+        emissive: fever ? [0.75, 0.45, 0.04] : em(1.6 + revving * 1.4),
       });
-      // Center hairline groove detail
-      part(g.box, 0, by, -1.46, 0.185, 0.045, 1.44, dark, metal);
+      // Center hairline fuller groove detail
+      part(g.box, 0, by, -1.52, 0.145, 0.036, 1.42, dark, metal);
       // Guide bar hex bolts
-      for (const bz2 of [-0.90, -1.24, -2.02]) {
-        part(g.cylFull, 0, by, bz2, 0.10, 0.185, 0.10, dark, chrome, 0, 0, HP);
+      for (const bz2 of [-0.90, -1.26, -2.00]) {
+        part(g.cylFull, 0, by, bz2, 0.09, 0.148, 0.09, dark, chrome, 0, 0, HP);
       }
-      // Rounded nose sprocket cap + SPINNING bearing hub!
-      part(g.cylFull, 0, by, nz, 0.52, 0.145, 0.52, steel, chrome, 0, 0, HP);
-      part(g.cylFull, 0, by, nz, 0.28, 0.165, 0.28, fever ? [1.0, 0.82, 0.18] : blade, { emissive: em(1.6), spec: 0.85 }, this.saw.chainPhase * 0.4, 0, HP);
+      // Rounded nose sprocket cap + spinning bearing hub!
+      part(g.cylFull, 0, by, nz, 0.48, 0.132, 0.48, steel, chrome, 0, 0, HP);
+      part(g.cylFull, 0, by, nz, 0.25, 0.148, 0.25, fever ? [1.0, 0.82, 0.18] : blade, { emissive: em(1.5), spec: 0.85 }, this.saw.chainPhase * 0.4, 0, HP);
       for (const sd of [-1, 1]) {
-        part(g.cylFull, sd * 0.09, by, nz, 0.11, 0.05, 0.11, brass, chrome, 0, 0, HP);
+        part(g.cylFull, sd * 0.08, by, nz, 0.095, 0.044, 0.095, brass, chrome, 0, 0, HP);
       }
 
       // ---- 26 aggressive forward-raking shark-fin razor teeth! ----
@@ -3317,7 +3741,7 @@
       }
     }
 
-    _drawLog(x, y, z, len, radius, golden = false, highlight = 0, rx = 0, ry = 0, rz = Math.PI / 2, iron = false, warn = 0, barrel = false, meta = null) {
+    _drawLog(x, y, z, len, radius, golden = false, highlight = 0, rx = 0, ry = 0, rz = Math.PI / 2, iron = false, warn = 0, barrel = false, meta = null, cutFlash = 0) {
       const eng = this.engine;
       const g = eng.geo;
       const m = this._mA;
@@ -3390,14 +3814,19 @@
             ? [0.80, 0.62, 0.50]
             : [1.0, 0.94, 0.88];
       const em = flash > 0.05
-        ? [0.95 * flash, 0.65 * flash, 0.25 * flash]
-        : golden
-          ? [0.28 + Math.sin(this.time * 6) * 0.08, 0.18, 0.02]
-          : highlight > 0.5
-            ? [0.28, 0.20, 0.04]
-            : cracked
-              ? [0.16, 0.06, 0.02]
-              : [0, 0, 0];
+        ? [1.15 * flash, 1.05 * flash, 0.88 * flash]
+        : cutFlash > 0.03
+          ? [0.32 * cutFlash, 0.25 * cutFlash, 0.12 * cutFlash]
+          : golden
+            ? [0.28 + Math.sin(this.time * 6) * 0.08, 0.18, 0.02]
+            : highlight > 0.5
+              ? [0.28, 0.20, 0.04]
+              : cracked
+                ? [0.16, 0.06, 0.02]
+                : [0, 0, 0];
+      const capEm = cutFlash > 0.03
+        ? [1.35 * cutFlash, 1.18 * cutFlash, 0.72 * cutFlash]
+        : em;
 
       eng.draw(g.cylSide, {
         matrix: m,
@@ -3409,10 +3838,10 @@
         rim: golden ? 0.52 : isIronwood ? 0.42 : 0.26,
         rimColor: golden ? [1.0, 0.88, 0.32] : isIronwood ? [0.75, 0.88, 1.0] : [1.0, 0.86, 0.68],
       });
-      // Slightly proud end-grain wood-ring caps for rich tactile thickness
+      // Slightly proud end-grain wood-ring caps for rich tactile thickness (+ white-gold split flash!)
       const mc = this._mB;
       Mat4.scale(mc, m, 0.94, 1.015, 0.94);
-      eng.draw(g.cylCaps, { matrix: mc, tex: capTex, color: [1, 1, 1], emissive: em, spec: 0.18 });
+      eng.draw(g.cylCaps, { matrix: mc, tex: capTex, color: [1, 1, 1], emissive: capEm, spec: 0.18 });
 
       // Armor bands for Multi-HP Oak (bronze) & Ironwood (bolted steel) logs!
       if (isOak || isIronwood || golden) {
@@ -3807,9 +4236,9 @@
       // Draw stump hazards
       for (const st of this.level.stumps) this._drawStump(st);
 
-      // Sliced flying log halves
+      // Sliced flying log halves (with fresh white-gold wood-ring split flash!)
       for (const d of this.debris) {
-        this._drawLog(d.x, d.y, d.z, d.len, d.radius, d.golden, 0, d.rx, d.ry, d.rz);
+        this._drawLog(d.x, d.y, d.z, d.len, d.radius, d.golden, 0, d.rx, d.ry, d.rz, false, 0, false, null, d.cutFlash || 0);
       }
 
       // Glowing directional chevron arc preview + Power-Slash charging reticle (subtle live preview in 'ready' too!)
@@ -3827,12 +4256,17 @@
         };
         const [arcColor, emColor] = TONES[this.aim.tone || 'green'];
         const yawDir = Math.atan2(-b.vx, -b.vz);
+        // Exact vertical offset between physics saw.y and drawn standing/flying chainsaw pivot (1:1 alignment!)
+        const SAW_STAND_S = 0.78, SAW_BLADE_TIP_L = 3.05;
+        const SAW_STAND_PIVOT_Y = 0.04 + SAW_BLADE_TIP_L * SAW_STAND_S;
+        const SAW_Y_OFFSET = SAW_STAND_PIVOT_Y - this.saw.groundY;
+        const startY = this.saw.y + SAW_Y_OFFSET;
         for (let i = 1; i <= dotCount; i++) {
           const frac = ((i / (dotCount + 0.5)) + (this.time * (isAiming ? 0.45 : 0.28)) % (1 / dotCount));
           const t = clamp(frac, 0.02, 0.99) * b.totalT;
           const px = this.saw.x + b.vx * t;
           const pz = this.saw.z + b.vz * t;
-          const py = Math.max(0.22, this.saw.y + b.vy * t - 0.5 * this.GRAV * t * t);
+          const py = Math.max(0.28, startY + b.vy * t - 0.5 * this.GRAV * t * t);
           const vy = b.vy - this.GRAV * t;
           const pitch = Math.atan2(vy, Math.hypot(b.vx, b.vz)) * 0.72;
           const sz = (0.34 + Math.sin(clamp(frac, 0, 1) * Math.PI) * 0.18) * (isAiming ? (this.aim.power ? 1.24 : 1.0) : 0.68);
@@ -3844,7 +4278,16 @@
           });
         }
         eng.setBlend('alpha');
-        // Vertical light drop beam from arc apex to landing reticle for crisp 3D depth
+        // Crisp vertical light-drop guide dots from landing pivot straight down to ground target reticle
+        const dropCount = isAiming ? 4 : 3;
+        for (let d = 1; d <= dropCount; d++) {
+          const dy = lerp(SAW_STAND_PIVOT_Y, 0.22, d / (dropCount + 0.4));
+          eng.draw(g.sphere, {
+            pos: [this.aim.targetX, dy, this.aim.targetZ],
+            scale: [0.075, 0.075, 0.075],
+            color: arcColor, unlit: true, alpha: isAiming ? 0.62 : 0.34,
+          });
+        }
         eng.draw(g.plane, { pos: [this.aim.targetX, 0.047, this.aim.targetZ], scale: [3.6, 1, 3.6], tex: this.tex.shadow, unlit: true, alpha: isAiming ? 0.88 : 0.52 });
         const rp = 1 + Math.sin(this.time * (this.aim.power ? 14 : 9)) * 0.09;
         if (isAiming) {
@@ -3902,35 +4345,38 @@
         window.RamboMode.drawDrones(this);
       } else {
         const skin = this.getActiveSkin();
-        const STAND_S = 0.74;
+        const STAND_S = 0.78;
+        // Exact outermost razor tooth reach from pivot along -Z (nz=-2.52, R=0.295, tooth tip=0.237)
+        const BLADE_TIP_L = 3.05;
         if (this.state === 'title' || this.state === 'customize') {
           const isCust = this.state === 'customize';
-          const ts = isCust ? 0.86 : 0.82;
-          const bob = Math.sin(this.time * 2.2) * 0.05;
-          const yaw = isCust ? this.customYaw : (Math.PI * 0.66 + Math.sin(this.time * 0.65) * 0.18);
-          const pitch = isCust ? -Math.PI / 2 : -0.14;
-          const roll = isCust ? 0 : 0.08;
-          const lift = isCust ? 0.24 : 0;
-          const sawY = isCust ? (0.04 + 2.45 * ts + bob + lift) : (1.92 + bob);
-          const sawZ = isCust ? -3.2 : -3.4;
+          const ts = isCust ? 0.68 : 0.74;
+          const bob = Math.sin(this.time * 2.2) * 0.03;
+          // Front-lit heroic 3/4 side showcase revealing sculpted cowl, circular starter, optic slit & tapered steel bar!
+          const yaw = isCust ? this.customYaw : (-1.16 + Math.sin(this.time * 0.65) * 0.14);
+          const pitch = -Math.PI / 2;
+          const roll = 0;
+          const lift = isCust ? 0.08 : -0.02;
+          const sawY = 0.04 + BLADE_TIP_L * ts * this.saw.sqZ + bob + lift;
+          const sawZ = isCust ? -5.5 : -5.1;
           // Hero spinning golden showcase podium ring + upward glow!
           eng.setBlend('add');
           eng.draw(g.plane, {
             pos: [0, 0.04, sawZ],
-            scale: [isCust ? 4.8 : 4.2, 1, isCust ? 4.8 : 4.2],
+            scale: [isCust ? 4.6 : 4.1, 1, isCust ? 4.6 : 4.1],
             ry: this.time * (isCust ? 0.75 : 0.45),
             tex: this.tex.podiumRing,
             color: isCust ? skin.glow : [1.0, 0.9, 0.5],
             unlit: true,
             alpha: (isCust ? 0.96 : 0.78) + Math.sin(this.time * 2.4) * 0.12,
           });
-          eng.drawBillboard(0, sawY, sawZ - 0.2, 4.8, 4.8, { tex: this.tex.fireGlow, color: skin.glow, alpha: isCust ? 0.34 : 0.26 });
+          eng.drawBillboard(0, sawY, sawZ - 0.2, 4.6, 4.6, { tex: this.tex.fireGlow, color: skin.glow, alpha: isCust ? 0.34 : 0.26 });
           eng.setBlend('opaque');
-          this._drawChainsaw(isCust ? 0 : 0.22, sawY, sawZ, pitch, yaw, roll, ts, skin);
+          this._drawChainsaw(isCust ? 0 : 0.08, sawY, sawZ, pitch, yaw, roll, ts, skin);
         } else if (!this.sawHidden) {
           const stt = this.state;
           const u = this.standU;
-          const flatS = stt === 'flying' ? 0.98 : (stt === 'bonus' || stt === 'complete') ? 0.92 : 0.86;
+          const flatS = (stt === 'bonus' || stt === 'complete') ? 0.92 : 0.86;
           const sc = lerp(flatS, STAND_S, u);
           let hx = this.saw.x;
           let heroYaw = this.saw.ry;
@@ -3938,7 +4384,14 @@
             heroYaw = -0.22;
             hx += 2.1 * Math.sin(heroYaw);
           }
-          const standY = this.saw.y - this.saw.groundY + 0.04 + 2.45 * STAND_S;
+          // Exact tilt-aware blade-tip height so teeth kiss the road surface (y=0.04) and NEVER sink!
+          const effRx = this.saw.rx + (stt === 'sliding' ? this.saw.leanBack : 0);
+          const tiltSin = Math.abs(Math.sin(effRx));
+          const tiltCos = Math.abs(Math.cos(effRx));
+          const tipDrop = (stt === 'flying')
+            ? BLADE_TIP_L * STAND_S
+            : BLADE_TIP_L * sc * this.saw.sqZ * Math.max(0.32, tiltSin) + 0.16 * sc * tiltCos;
+          const standY = Math.max(0, this.saw.y - this.saw.groundY) + 0.04 + tipDrop;
           const hy = lerp(this.saw.y - 0.2, standY, u);
           this._drawChainsaw(hx, hy, this.saw.z, this.saw.rx, heroYaw, this.saw.rz + this.saw.failedAngle, sc, skin);
         }
@@ -3960,34 +4413,79 @@
           eng.drawBillboard(gm.x, gy, gm.z, 2.0 * gp, 2.0 * gp, { tex: this.tex.glow, color: [0.32, 0.92, 1.0], alpha: 0.65 });
         }
       }
-      // Smooth 3D blade energy ribbon trail during flight
+      // Continuous GPU tapered 3D blade slash ribbon (razor-sharp white core + glowing plasma edge!)
       if (this.bladeTrail && this.bladeTrail.length > 1) {
+        const fury = this.furyTimer > 0;
         const fever = this.chain >= 8;
-        const col = fever ? [1.0, 0.84, 0.22] : this.getActiveSkin().glow;
-        for (const pt of this.bladeTrail) {
-          const k = clamp(pt.life / pt.maxLife, 0, 1);
-          eng.drawBillboard(pt.x, pt.y + 0.15, pt.z, 1.48 * k + 0.28, 1.48 * k + 0.28, { tex: this.tex.glow, color: col, alpha: k * (fever ? 0.80 : 0.62) });
+        const col = fury ? [0.22, 0.96, 1.0] : fever ? [1.0, 0.78, 0.16] : this.getActiveSkin().glow;
+        const coreCol = fury ? [1.0, 0.98, 0.72] : [1.0, 1.0, 1.0];
+        eng.drawRibbon(this.bladeTrail, col, this.tex.ribbon, fury ? 0.96 : fever ? 0.88 : 0.78, fury ? 1.85 : fever ? 1.45 : 1.18);
+        eng.drawRibbon(this.bladeTrail, coreCol, this.tex.ribbon, fury ? 0.90 : 0.72, fury ? 0.62 : 0.42);
+      }
+      // Crisp anime/arcade curved crescent SLASH flash across every sliced log!
+      if (this.slashes) {
+        for (const sl of this.slashes) {
+          const k = clamp(sl.life / sl.maxLife, 0, 1);
+          const easeOut = 1 - Math.pow(1 - k, 3);
+          const stretch = 1 + (1 - k) * 0.82;
+          eng.drawBillboard(
+            sl.x, sl.y, sl.z + 0.30,
+            sl.size * stretch, sl.size * 0.28 * (0.45 + 0.55 * easeOut),
+            {
+              tex: this.tex.slashArc,
+              color: sl.golden ? [1.0, 0.92, 0.34] : [0.78, 0.98, 1.0],
+              rot: sl.angle,
+              alpha: k * 0.98,
+            }
+          );
+        }
+      }
+      // White-hot 8-point comic impact starburst right at the contact seam!
+      if (this.bursts) {
+        for (const bs of this.bursts) {
+          const k = clamp(bs.life / bs.maxLife, 0, 1);
+          const grow = lerp(0.55, 1.38, 1 - k);
+          eng.drawBillboard(
+            bs.x, bs.y, bs.z,
+            bs.size * grow, bs.size * grow,
+            {
+              tex: this.tex.starburst,
+              color: bs.golden ? [1.0, 0.90, 0.38] : [1.0, 0.98, 0.90],
+              rot: bs.rot,
+              alpha: k,
+            }
+          );
         }
       }
       for (const r of this.rings) {
         eng.drawBillboard(r.x, r.y, r.z, r.size, r.size, { tex: r.golden ? this.tex.ringFxGold : this.tex.ringFx, alpha: clamp(r.life / r.maxLife, 0, 1) });
       }
-      // Target-lock rings on logs the current aim will cut (gold) and iron beams in the way (red)
+      // Glowing cut-seam anticipation band + lock reticle on logs the current aim will shred!
       if (this.state === 'aiming') {
-        const lp = 1 + Math.sin(this.time * 10) * 0.08;
+        const lp = 1 + Math.sin(this.time * 12) * 0.09;
         for (const l of this.level.logs) {
           if (l.sliced) continue;
-          if (l.highlight > 0) eng.drawBillboard(l.x, l.y, l.z, 2.5 * lp, 2.5 * lp, { tex: this.tex.ringFxGold, alpha: 0.95 });
-          else if (l.warn > 0) eng.drawBillboard(l.x, l.y, l.z, 2.7 * lp, 2.7 * lp, { tex: this.tex.ringFx, color: [1.0, 0.25, 0.2], alpha: 0.95 });
+          if (l.highlight > 0) {
+            eng.drawBillboard(l.x, l.y, l.z + 0.1, 2.35 * lp, 2.35 * lp, { tex: this.tex.ringFxGold, alpha: 0.92 });
+            eng.drawBillboard(l.x, l.y, l.z + 0.25, 0.22, l.radius * 3.4 * lp, { tex: this.tex.sparkStreak, color: [1.0, 0.96, 0.58], rot: Math.PI * 0.5, alpha: 0.96 });
+          } else if (l.warn > 0) {
+            eng.drawBillboard(l.x, l.y, l.z, 2.7 * lp, 2.7 * lp, { tex: this.tex.ringFx, color: [1.0, 0.25, 0.2], alpha: 0.95 });
+          }
         }
       }
+      // Velocity-stretched diamond ember streaks instead of blurry round dots!
       for (const p of this.particles) {
         if (p.kind !== 'spark') continue;
-        eng.drawBillboard(p.x, p.y, p.z, p.size * 2.1, p.size * 2.1, { tex: this.tex.glow, color: p.color, alpha: clamp(p.life / p.maxLife, 0, 1) });
+        const k = clamp(p.life / p.maxLife, 0, 1);
+        const spd = Math.hypot(p.vx, p.vy);
+        const ang = Math.atan2(p.vy, p.vx);
+        const len = p.size * (2.6 + Math.min(4.2, spd * 0.48)) * (0.45 + 0.55 * k);
+        const wid = p.size * 0.95 * (0.4 + 0.6 * k);
+        eng.drawBillboard(p.x, p.y, p.z, len, wid, { tex: this.tex.sparkStreak, color: p.color, rot: ang, alpha: k });
       }
       for (const st of this.streaks) {
-        const a = clamp(st.life / st.maxLife, 0, 1) * 0.7;
-        eng.draw(g.box, { pos: [st.x, st.y, st.z], scale: [0.045, 0.045, st.len], color: st.tint, unlit: true, alpha: a });
+        const a = clamp(st.life / st.maxLife, 0, 1) * 0.42;
+        eng.draw(g.box, { pos: [st.x, st.y, st.z], scale: [0.036, 0.036, st.len], color: st.tint, unlit: true, alpha: a });
       }
       // Diagonal volumetric golden godray shafts sweeping across the sunlit valley!
       if (this.level && this.level.biomeKey !== 'night') {
@@ -4080,6 +4578,7 @@
       document.body.classList.toggle('in-title', this.state === 'title');
       document.body.classList.toggle('in-rambo', this.state === 'rambo' || this.state === 'rambo_cutscene');
       document.body.classList.toggle('in-fever', this.chain >= 8 && (this.state === 'flying' || this.state === 'sliding' || this.state === 'ready' || this.state === 'aiming'));
+      document.body.classList.toggle('in-fury', this.furyTimer > 0 && (this.state === 'flying' || this.state === 'sliding' || this.state === 'ready' || this.state === 'aiming'));
       if (!this.paused && !this.contextLost) {
         // Bullet-time slow-mo when chaining an aim during an active slide!
         const targetSlow = (this.state === 'aiming' && this.aim.fromSlide) ? 0.24 : 1.0;
@@ -4099,6 +4598,32 @@
         if (window.Tutorial) window.Tutorial.update(this);
       }
       if (!this.contextLost) {
+        // Decay screen-space impact flash & tick starbursts smoothly even during hitstop frames!
+        if (this.impactFlash > 0.004) {
+          this.impactFlash = Math.max(0, this.impactFlash - frame * 4.8);
+          if (this.impactFlashEl) this.impactFlashEl.style.opacity = this.impactFlash.toFixed(3);
+        } else if (this.impactFlashEl) {
+          this.impactFlashEl.style.opacity = '0';
+        }
+        if (this.aimVignetteEl) {
+          const vig = this.state === 'aiming' ? clamp(0.28 + (this.aim.charge || 0) * 0.62, 0, 0.92) : 0;
+          this.aimVignetteEl.style.opacity = vig.toFixed(3);
+        }
+        if (this.bursts) {
+          for (let i = this.bursts.length - 1; i >= 0; i--) {
+            this.bursts[i].life -= frame;
+            if (this.bursts[i].life <= 0) this.bursts.splice(i, 1);
+          }
+        }
+        // Dynamic banking camera roll: leans subtly into lateral aims, mid-air drift, and violent cut kicks!
+        const targetBank = this.state === 'flying'
+          ? clamp(-this.saw.vx * 0.009, -0.06, 0.06)
+          : this.state === 'aiming'
+            ? clamp(-this.aim.dx * 0.009, -0.045, 0.045)
+            : 0;
+        this.camRollKick = (this.camRollKick || 0) * Math.exp(-12 * frame);
+        this.camRoll = lerp(this.camRoll || 0, targetBank, 1 - Math.exp(-8 * frame)) + this.camRollKick;
+
         const pn = this.punch;
         this.engine.setCamera(
           this.cam.x + this.shakeX + pn.x,
@@ -4107,7 +4632,8 @@
           this.cam.tx,
           this.cam.ty,
           this.cam.tz,
-          this.cam.fov + pn.fov
+          this.cam.fov + pn.fov,
+          this.camRoll
         );
         this.engine.beginFrame(this.time);
         this._drawWorld();

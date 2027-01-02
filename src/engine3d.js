@@ -402,8 +402,11 @@
             + uRimColor * rim
             + uEmissive;
 
-        // Vibrant filmic contrast + subtle shadow warmth so lighting pops like a cinema still
-        col = col / (col + vec3(0.88)) * 1.42;
+        // Vibrant filmic contrast + saturation punch so world & hero pop like a modern arcade hit!
+        col = col / (col + vec3(0.76)) * 1.38;
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(lum), col, 1.28);
+        col = max(col, vec3(0.0));
       }
 
       // Smooth aerial perspective + low-valley atmospheric height mist
@@ -931,6 +934,98 @@
     return { positions: p, normals: n, uvs: u, indices: idx };
   }
 
+  // Beveled X-extrusion of a 2D side silhouette [[z, y], ...] (star-shaped around centroid)
+  function makeExtrudedProfileData(pts2D, halfWidth = 0.30, bevelW = 0.06, bevelScale = 0.86) {
+    const N = pts2D.length;
+    let cz = 0, cy = 0;
+    for (let i = 0; i < N; i++) { cz += pts2D[i][0]; cy += pts2D[i][1]; }
+    cz /= N; cy /= N;
+    // Ensure consistent CCW winding in (z, y) plane so outward normals point cleanly outside
+    let area = 0;
+    for (let i = 0; i < N; i++) {
+      const a = pts2D[i], b = pts2D[(i + 1) % N];
+      area += (a[0] - cz) * (b[1] - cy) - (b[0] - cz) * (a[1] - cy);
+    }
+    const pts = area >= 0 ? pts2D.slice() : pts2D.slice().reverse();
+
+    const minZ = Math.min(...pts.map((q) => q[0])), maxZ = Math.max(...pts.map((q) => q[0]));
+    const minY = Math.min(...pts.map((q) => q[1])), maxY = Math.max(...pts.map((q) => q[1]));
+    const spanZ = Math.max(0.01, maxZ - minZ), spanY = Math.max(0.01, maxY - minY);
+
+    const p = [], n = [], u = [], idx = [];
+    const pushV = (x, y, z, nx, ny, nz, uu, vv) => {
+      p.push(x, y, z);
+      const l = Math.hypot(nx, ny, nz) || 1;
+      n.push(nx / l, ny / l, nz / l);
+      u.push(uu, vv);
+      return (p.length / 3) - 1;
+    };
+    const pushTri = (a, b, c) => {
+      const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
+      const ux = p[b * 3] - ax, uy = p[b * 3 + 1] - ay, uz = p[b * 3 + 2] - az;
+      const vx = p[c * 3] - ax, vy = p[c * 3 + 1] - ay, vz = p[c * 3 + 2] - az;
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      const nx = n[a * 3] + n[b * 3] + n[c * 3];
+      const ny = n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1];
+      const nz = n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2];
+      if (fx * nx + fy * ny + fz * nz >= 0) idx.push(a, b, c);
+      else idx.push(a, c, b);
+    };
+
+    const bevelInset = Math.min(spanZ, spanY) * (1 - bevelScale) * 0.5;
+    const ringPt = (pt, k, x) => {
+      const dz = pt[0] - cz, dy = pt[1] - cy;
+      const dl = Math.hypot(dz, dy) || 1;
+      const shift = Math.min(bevelInset * k, dl * 0.45);
+      const sc = 1 - shift / dl;
+      return [x, cy + dy * sc, cz + dz * sc];
+    };
+    const outerX = halfWidth + bevelW;
+
+    // 4 rings: -outer (bevel cap), -inner, +inner, +outer (bevel cap)
+    const rings = [
+      { x: -outerX, sc: 1.0 },
+      { x: -halfWidth, sc: 0.0 },
+      { x: halfWidth, sc: 0.0 },
+      { x: outerX, sc: 1.0 },
+    ];
+
+    // Perimeter strips (hard-edged per edge facet for crisp machined bevels!)
+    for (let i = 0; i < N; i++) {
+      const a = pts[i], b = pts[(i + 1) % N];
+      const dz = b[0] - a[0], dy = b[1] - a[1];
+      const el = Math.hypot(dz, dy) || 1;
+      // Outward 2D normal for CCW ring in (z, y): (dy, -dz)
+      const ny0 = -dz / el, nz0 = dy / el;
+      const u0 = i / N, u1 = (i + 1) / N;
+      for (let r = 0; r < 3; r++) {
+        const ra = rings[r], rb = rings[r + 1];
+        const bevelSide = r === 0 ? -0.58 : r === 2 ? 0.58 : 0.0;
+        const v0 = ringPt(a, ra.sc, ra.x), v1 = ringPt(b, ra.sc, ra.x);
+        const v2 = ringPt(b, rb.sc, rb.x), v3 = ringPt(a, rb.sc, rb.x);
+        const i0 = pushV(v0[0], v0[1], v0[2], bevelSide, ny0, nz0, u0, r / 3);
+        const i1 = pushV(v1[0], v1[1], v1[2], bevelSide, ny0, nz0, u1, r / 3);
+        const i2 = pushV(v2[0], v2[1], v2[2], bevelSide, ny0, nz0, u1, (r + 1) / 3);
+        const i3 = pushV(v3[0], v3[1], v3[2], bevelSide, ny0, nz0, u0, (r + 1) / 3);
+        pushTri(i0, i1, i2);
+        pushTri(i0, i2, i3);
+      }
+    }
+
+    // Left & right flat beveled caps (+X and -X)
+    for (const sgn of [-1, 1]) {
+      const cxV = pushV(sgn * outerX, cy, cz, sgn, 0, 0, 0.5, 0.5);
+      const capIds = pts.map((pt) => {
+        const q = ringPt(pt, 1.0, sgn * outerX);
+        return pushV(q[0], q[1], q[2], sgn, 0, 0, (q[2] - minZ) / spanZ, (q[1] - minY) / spanY);
+      });
+      for (let i = 0; i < N; i++) {
+        pushTri(cxV, capIds[i], capIds[(i + 1) % N]);
+      }
+    }
+    return { positions: p, normals: n, uvs: u, indices: idx };
+  }
+
   function sampleHillHeight(wx, wz, side, width = 66) {
     const dist = Math.max(0, Math.abs(wx) - 4.15);
     const t = Math.min(1, dist / width);
@@ -1114,6 +1209,7 @@
 
     makeRoundBox(w, h, d, r) { return buildGeometry(this.gl, makeRoundBoxData(w, h, d, r)); }
     makeTube(pts, radius) { return buildGeometry(this.gl, makeTubeData(pts, radius)); }
+    makeExtrude(pts, halfW, bevelW, bevelScale) { return buildGeometry(this.gl, makeExtrudedProfileData(pts, halfW, bevelW, bevelScale)); }
 
     createTexture(canvas, repeat = false) {
       const gl = this.gl;
@@ -1134,12 +1230,13 @@
       return tex;
     }
 
-    setCamera(ex, ey, ez, cx, cy, cz, fovDeg = 52) {
+    setCamera(ex, ey, ez, cx, cy, cz, fovDeg = 52, rollRad = 0) {
       this.camPos[0] = ex; this.camPos[1] = ey; this.camPos[2] = ez;
       this.fov = fovDeg * Math.PI / 180;
       const aspect = this.width / Math.max(1, this.height);
       Mat4.perspective(this.projMat, this.fov, aspect, 0.35, 240);
-      Mat4.lookAt(this.viewMat, ex, ey, ez, cx, cy, cz, 0, 1, 0);
+      const ux = Math.sin(rollRad), uy = Math.cos(rollRad);
+      Mat4.lookAt(this.viewMat, ex, ey, ez, cx, cy, cz, ux, uy, 0);
       Mat4.multiply(this.vpMat, this.projMat, this.viewMat);
     }
 
@@ -1299,6 +1396,91 @@
       opts.doubleSided = true;
       opts.unlit = opts.unlit !== undefined ? opts.unlit : true;
       this.draw(this.geo.quad, opts);
+    }
+
+    // Dynamic continuous camera-facing tapered 3D blade slash ribbon (triangle strip!)
+    drawRibbon(pts, color, tex, alpha = 0.9, maxWidth = 1.0) {
+      if (!pts || pts.length < 2) return;
+      const gl = this.gl;
+      const n = Math.min(pts.length, 48);
+      if (!this._ribbonBuf) {
+        this._ribbonBuf = gl.createBuffer();
+        this._ribbonNrmBuf = gl.createBuffer();
+        this._ribbonUvBuf = gl.createBuffer();
+        this._ribbonData = new Float32Array(48 * 2 * 3);
+        this._ribbonNrm = new Float32Array(48 * 2 * 3);
+        this._ribbonUv = new Float32Array(48 * 2 * 2);
+        this._ribbonNrm.fill(0);
+      }
+      const posArr = this._ribbonData;
+      const uvArr = this._ribbonUv;
+      const start = pts.length - n;
+      const cx = this.camPos[0], cy = this.camPos[1], cz = this.camPos[2];
+      let vi = 0, ui = 0;
+      for (let i = 0; i < n; i++) {
+        const p = pts[start + i];
+        const prev = pts[Math.max(start, start + i - 1)];
+        const next = pts[Math.min(pts.length - 1, start + i + 1)];
+        let tx = next.x - prev.x, ty = next.y - prev.y, tz = next.z - prev.z;
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tx /= tl; ty /= tl; tz /= tl;
+        // View vector from point to camera
+        let vx = cx - p.x, vy = cy - p.y, vz = cz - p.z;
+        const vl = Math.hypot(vx, vy, vz) || 1;
+        vx /= vl; vy /= vl; vz /= vl;
+        // Side perpendicular = tangent x view
+        let sx = ty * vz - tz * vy;
+        let sy = tz * vx - tx * vz;
+        let sz = tx * vy - ty * vx;
+        const sl = Math.hypot(sx, sy, sz) || 1;
+        sx /= sl; sy /= sl; sz /= sl;
+
+        const lifeK = p.maxLife ? Math.max(0, Math.min(1, p.life / p.maxLife)) : 1;
+        const u = i / Math.max(1, n - 1);
+        // Taper sharply to a needle at the tail and flare cleanly toward the spinning blade!
+        const w = maxWidth * Math.pow(u, 0.72) * (0.35 + 0.65 * lifeK) * 0.5;
+        posArr[vi]     = p.x + sx * w; posArr[vi + 1] = p.y + sy * w; posArr[vi + 2] = p.z + sz * w;
+        posArr[vi + 3] = p.x - sx * w; posArr[vi + 4] = p.y - sy * w; posArr[vi + 5] = p.z - sz * w;
+        uvArr[ui]     = u; uvArr[ui + 1] = 0;
+        uvArr[ui + 2] = u; uvArr[ui + 3] = 1;
+        vi += 6; ui += 4;
+      }
+
+      this._boundGeo = null;
+      gl.disable(gl.CULL_FACE);
+      Mat4.identity(this.modelMat);
+      gl.uniformMatrix4fv(this.locs.uModel, false, this.modelMat);
+      gl.uniform3f(this.locs.uColor, color[0], color[1], color[2]);
+      gl.uniform3f(this.locs.uEmissive, 0, 0, 0);
+      gl.uniform1f(this.locs.uAlpha, alpha);
+      gl.uniform1f(this.locs.uUnlit, 1.0);
+      gl.uniform2f(this.locs.uUvScale, 1, 1);
+      gl.uniform2f(this.locs.uUvOffset, 0, 0);
+      if (tex) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1f(this.locs.uUseTex, 1.0);
+      } else {
+        gl.uniform1f(this.locs.uUseTex, 0.0);
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this._ribbonBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, n * 6), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(this.locs.aPos);
+      gl.vertexAttribPointer(this.locs.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this._ribbonNrmBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, this._ribbonNrm.subarray(0, n * 6), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(this.locs.aNormal);
+      gl.vertexAttribPointer(this.locs.aNormal, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this._ribbonUvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, uvArr.subarray(0, n * 4), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(this.locs.aUv);
+      gl.vertexAttribPointer(this.locs.aUv, 2, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+      gl.enable(gl.CULL_FACE);
     }
   }
 
